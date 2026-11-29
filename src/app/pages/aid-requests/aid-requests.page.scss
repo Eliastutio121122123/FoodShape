@@ -3,6 +3,15 @@ ion-content { --background: #f6f8f4; }
 .inbox-shell { min-height: 100%; padding-bottom: 24px; box-sizing: border-box; }
 .inbox-shell header { height: 62px; padding: 0 max(18px, calc((100% - 1050px) / 2)); display: flex; align-items: center; justify-content: space-between; background: #fff; border-bottom: 1px solid #e5ebe2; }
 .inbox-shell header a { color: #26764a; font-size: 12px; font-weight: 700; text-decoration: none; }
+.inbox-shell header .chat-inbox-link { min-height:42px; padding:5px 13px 5px 6px; box-sizing:border-box; display:inline-flex; align-items:center; gap:9px; border:1px solid #cfe1cb; border-radius:12px; background:#fff; color:#1d663e; box-shadow:0 2px 7px #173b2b0a; transition:background-color .16s ease,border-color .16s ease,box-shadow .16s ease,transform .16s ease; }
+.chat-inbox-link:hover { border-color:#92bf98; background:#f5faf3; box-shadow:0 5px 14px #173b2b16; transform:translateY(-1px); }
+.chat-inbox-icon { width:32px; height:32px; flex:none; display:grid; place-items:center; border-radius:9px; background:#e7f2e3; color:#21804c; }
+.chat-inbox-icon svg { width:18px; height:18px; }
+.chat-inbox-copy { display:grid; gap:2px; text-align:left; }
+.chat-inbox-copy strong { color:#1d663e; font-size:11px; line-height:1.2; }
+.chat-inbox-copy small { color:#77877b; font-size:9px; font-weight:500; line-height:1.2; }
+.chat-inbox-arrow { margin-left:3px; color:#ed8a35; font-size:16px; line-height:1; }
+.inbox-shell header a:focus-visible { outline:3px solid #f1a340; outline-offset:3px; }
 .inbox-shell header .brand-logo { order: 3; width: 128px; max-height: 40px; object-fit: contain; }
 .inbox-content { max-width: 1050px; margin: 0 auto; padding: 36px 18px; }
 .eyebrow { color: #548368; font-size: 10px; font-weight: 800; letter-spacing: .14em; }
@@ -43,11 +52,25 @@ ion-content { --background: #f6f8f4; }
 .actions button:disabled { opacity: .55; cursor: not-allowed; }
 .empty { margin-top: 20px; padding: 25px; border: 1px dashed #d9e3d6; border-radius: 12px; background: #fff; color: #77857a; text-align: center; font-size: 12px; }
 @media (max-width: 600px) {
-  .inbox-shell header { height: 56px; padding: 0 16px; }
+  .inbox-shell header { height: 60px; padding: 0 14px; gap:8px; }
+  .inbox-shell header > a:first-child { font-size:10px; white-space:nowrap; }
+  .inbox-shell header .chat-inbox-link { min-height:38px; gap:7px; padding:4px 9px 4px 5px; }
+  .chat-inbox-icon { width:28px; height:28px; }
+  .chat-inbox-icon svg { width:16px; height:16px; }
+  .chat-inbox-copy strong { font-size:10px; }
+  .chat-inbox-copy small { display:none; }
+  .chat-inbox-arrow { font-size:14px; }
   .inbox-shell header .brand-logo { width: 98px; }
   .inbox-content { padding: 26px 16px; }
   .inbox-content > h1 { font-size: 25px; }
   .request-card { padding: 15px; }
   .request-heading { align-items: flex-start; }
   .success { align-items: flex-start; flex-direction: column; }
+}
+@media (max-width: 390px) {
+  .inbox-shell header { padding:0 9px; gap:5px; }
+  .inbox-shell header > a:first-child { font-size:9px; }
+  .inbox-shell header .chat-inbox-link { gap:5px; padding-right:7px; }
+  .chat-inbox-arrow { display:none; }
+  .inbox-shell header .brand-logo { width:86px; }
 }

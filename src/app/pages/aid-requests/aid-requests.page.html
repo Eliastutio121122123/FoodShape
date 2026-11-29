@@ -2,7 +2,13 @@
 <main class="inbox-shell">
   <header>
     <a [routerLink]="['/app', role()]">← Volver al panel</a>
-    <a class="chat-inbox-link" routerLink="/app/chat">Mensajes</a>
+    <a class="chat-inbox-link" routerLink="/app/chat" aria-label="Abrir mensajes y ver tus conversaciones">
+      <span class="chat-inbox-icon" aria-hidden="true">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 11.5a7.5 7.5 0 0 1-7.5 7.5H7l-3 2v-5.5A7.5 7.5 0 1 1 20 11.5Z"/><path d="M8 11h.01M12 11h.01M16 11h.01"/></svg>
+      </span>
+      <span class="chat-inbox-copy"><strong>Mensajes</strong><small>Ver conversaciones</small></span>
+      <span class="chat-inbox-arrow" aria-hidden="true">→</span>
+    </a>
     <img class="brand-logo" src="assets/foodshare-logo.png" alt="FoodShare" />
   </header>
 
