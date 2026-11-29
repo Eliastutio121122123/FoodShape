@@ -1,6 +1,15 @@
 ﻿# FoodShare: funcionamiento, requerimientos y estado
 
-**Estado revisado:** 25 de noviembre de 2026.
+**Estado revisado:** 29 de noviembre de 2026.
+
+## Notificaciones por correo
+
+- Se añadió una cola segura de correos transaccionales en `public.email_notification_outbox` y un envío desde Supabase Edge Function con plantilla HTML adaptable, personalizada en español y con identidad visual FoodShare. El correo de destino se obtiene del perfil asociado al evento; las claves del proveedor y del webhook permanecen en secretos del servidor/Vault, nunca en Angular.
+- Eventos cubiertos: nuevo registro de organización (aviso a administradores activos), aprobación o rechazo de una organización, nueva solicitud de una persona para unirse o pedir una ración, respuesta de la organización a esa solicitud, nueva solicitud para una donación, aceptación/rechazo de la solicitud y confirmación de recepción de una entrega; también se avisa cuando llega un mensaje nuevo al chat, sin incluir el texto privado en el correo.
+- La implementación usa `supabase/migrations/20261129130000_transactional_email_notifications.sql` y `supabase/functions/send-notification-email/index.ts`. Se apoya en cambios reales de PostgreSQL y conserva el chat y los avisos internos existentes.
+- **Pendiente de habilitar en cada proyecto Supabase:** desplegar la función, guardar `RESEND_API_KEY`, `EMAIL_WEBHOOK_SECRET`, `FOODSHARE_FROM_EMAIL` (dominio remitente verificado) y `FOODSHARE_SITE_URL` como secretos de Edge Functions; guardar la URL de la función y el mismo secreto de webhook en Vault; aplicar la migración después de configurar Vault. Los correos llegan a cuentas de Gmail u otros proveedores como correo normal; no se requiere acceso a Gmail del usuario.
+- Esta integración avisa eventos operativos importantes, no cada edición de perfil, cambio de texto o actualización interna. Los mensajes del chat se notifican sin copiar su contenido. Los correos de autenticación (confirmación de cuenta/restablecimiento) siguen usando las plantillas y el SMTP de Supabase.
+- Hasta completar el despliegue y verificar un remitente con el proveedor, la cola puede guardar eventos como `queued` pero no se enviarán correos reales. La migración y la función no habilitan por sí solas el servicio externo.
 
 ## Actualización: ofertas ya solicitadas
 

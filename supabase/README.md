@@ -59,3 +59,29 @@ Las fotos de perfil se guardan en Storage, en el bucket público `foodshare-avat
 Antes de desplegar la función de fotos, aplica `migrations/20261104000000_foodshare_profile_avatars_storage.sql`. Desde la raíz del repositorio vinculado se puede usar `supabase db push`; alternativamente, ejecuta el SQL de la migración en Dashboard > SQL Editor. El bucket limita las imágenes a 2 MB y las políticas restringen la escritura a la carpeta del usuario autenticado.
 
 La migración `migrations/20261104120000_confirm_organization_email_on_approval.sql` vincula aprobación y acceso: al pasar una organización a `approved`, un trigger activa el perfil de su propietario y confirma su correo Auth. También repara ambas condiciones en las cuentas de organizaciones ya aprobadas cuando se ejecuta la migración. Aplica esta migración al proyecto remoto para habilitar a las instituciones ya aprobadas; no requiere una llave `service_role` en el cliente. Los voluntarios siguen teniendo que confirmar su correo. Un HTTP 200 de Auth seguido por un fallo HTTP 520 en `/rest/v1/profiles` indica un problema posterior, en la API de datos.
+# Correos transaccionales de FoodShare
+
+La migración `20261129130000_transactional_email_notifications.sql` conecta eventos de la base de datos con la función `send-notification-email`. Los correos se envían mediante Resend a la dirección guardada en el perfil; Gmail es uno de los proveedores receptores y no se conecta ni se autentica la cuenta Gmail del usuario.
+
+## Activación en un proyecto Supabase
+
+1. Verifica un dominio remitente en Resend. Usa un correo bajo ese dominio como `FOODSHARE_FROM_EMAIL`.
+2. Despliega `send-notification-email` y configura sus secretos desde el panel Supabase o Supabase CLI: `RESEND_API_KEY`, `EMAIL_WEBHOOK_SECRET`, `FOODSHARE_FROM_EMAIL` y `FOODSHARE_SITE_URL`. `SUPABASE_URL` y `SUPABASE_SERVICE_ROLE_KEY` deben estar disponibles para la función como secretos del proyecto. Nunca añadas estos valores al código, Angular, Git ni a este documento.
+3. En el SQL Editor de Supabase, crea dos secretos Vault. Sustituye los textos entre `<...>` en el panel antes de ejecutar; usa el mismo valor seguro para `EMAIL_WEBHOOK_SECRET` y para `foodshare_email_hook_secret`:
+
+```sql
+select vault.create_secret(
+  'https://<PROJECT_REF>.supabase.co/functions/v1/send-notification-email',
+  'foodshare_email_function_url'
+);
+
+select vault.create_secret(
+  '<MISMO_VALOR_CONFIGURADO_EN_EMAIL_WEBHOOK_SECRET>',
+  'foodshare_email_hook_secret'
+);
+```
+
+4. Aplica la migración nueva con el flujo normal del proyecto (`supabase db push` o SQL Editor). Al hacerlo después de configurar los secretos, los triggers pueden enviar los nuevos eventos al Edge Function.
+5. Genera una solicitud o aprobación de prueba en un entorno de prueba y revisa el estado de la fila en `public.email_notification_outbox`. Los registros `failed` incluyen el error devuelto por el proveedor. No uses datos personales reales para pruebas de correo.
+
+La función valida una firma HMAC de un solo evento con vigencia limitada, lee el destinatario de `profiles`, escapa el contenido insertado en HTML y usa una clave de idempotencia al llamar al proveedor. El cuerpo de mensajes del chat no se incluye en el correo. El SMTP/plantillas de autenticación de Supabase son una configuración separada.
