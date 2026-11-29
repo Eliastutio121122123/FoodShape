@@ -9,7 +9,10 @@
         <span class="nav-profile-name">{{ displayName() }}</span>
       </a>
     } @else {
-      <a class="button small secondary" routerLink="/login">Iniciar sesi&#243;n</a>
+      <div class="nav-auth-actions" aria-label="Acceso a tu cuenta">
+        <a class="button small secondary" routerLink="/login">Iniciar sesión</a>
+        <a class="button small outline" routerLink="/register">Registrarte</a>
+      </div>
     }
   </nav>
 
