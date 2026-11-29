@@ -22,6 +22,16 @@ El registro de voluntarios queda activo al confirmar la cuenta. Los registros de
 
 Las personas que solicitan alimentos se registran con el perfil personal `person`. Pueden consultar organizaciones aprobadas, contactarlas, solicitar unirse o pedir una ración. Las organizaciones gestionan estas solicitudes en **Solicitudes de apoyo personal** y pueden fijar fecha y hora para una ración.
 
+## Correo de confirmación con la identidad de FoodShare
+
+La plantilla lista para el correo de confirmación está en `supabase/templates/confirm-signup.html`. Personaliza el saludo con el nombre enviado durante el registro y conserva el enlace seguro `{{ .ConfirmationURL }}` de Supabase.
+
+Para usarla en el proyecto alojado, abre **Authentication → Email Templates → Confirm signup**, coloca como asunto `Confirma tu correo y únete a FoodShare` y copia allí el contenido del archivo. El ajuste se hace en el Dashboard de Supabase; no es una migración SQL y subir el archivo a GitHub no cambia por sí solo el correo remoto. Supabase permite personalizar los templates en proyectos alojados desde esa sección del Dashboard.
+
+Si tu proyecto gratuito fue creado desde el 3 de junio de 2026 y utiliza el SMTP predeterminado de Supabase, es posible que el Dashboard no permita cambiar estos templates. En ese caso, configura un proveedor SMTP propio en Auth → Settings; después podrás aplicar el HTML de FoodShare. Conserva las credenciales SMTP únicamente en Supabase y nunca en Angular, `.env` versionado o GitHub.
+
+Para desarrollo local, la configuración `auth.email.enable_confirmations` actualmente está desactivada en `supabase/config.toml`; actívala solo si quieres probar el envío de confirmación en Supabase local. Las plantillas locales se aplican reiniciando Supabase CLI; el proyecto alojado se configura aparte en el Dashboard.
+
 ## Crear el primer administrador
 
 Registra primero la cuenta deseada desde FoodShare y confirma el correo si Supabase lo solicita. En SQL Editor asigna el rol administrativo al perfil existente (cambia el correo):
