@@ -30,6 +30,10 @@ Para usarla en el proyecto alojado, abre **Authentication → Email Templates �
 
 Si tu proyecto gratuito fue creado desde el 3 de junio de 2026 y utiliza el SMTP predeterminado de Supabase, es posible que el Dashboard no permita cambiar estos templates. En ese caso, configura un proveedor SMTP propio en Auth → Settings; después podrás aplicar el HTML de FoodShare. Conserva las credenciales SMTP únicamente en Supabase y nunca en Angular, `.env` versionado o GitHub.
 
+## Correo para restablecer contraseña
+
+La plantilla en español y con diseño de FoodShare está en `supabase/templates/recovery.html`. Para aplicarla en el proyecto alojado, abre **Authentication → Email Templates → Reset password**, cambia el asunto a `Restablece tu contraseña de FoodShare` y reemplaza el contenido con el HTML de ese archivo. El Dashboard debe configurarse aparte: subir el archivo a GitHub no modifica por sí solo el correo alojado. La plantilla conserva `{{ .ConfirmationURL }}` para que Supabase genere el enlace seguro de recuperación.
+
 Para desarrollo local, la configuración `auth.email.enable_confirmations` actualmente está desactivada en `supabase/config.toml`; actívala solo si quieres probar el envío de confirmación en Supabase local. Las plantillas locales se aplican reiniciando Supabase CLI; el proyecto alojado se configura aparte en el Dashboard.
 
 ## Crear el primer administrador
