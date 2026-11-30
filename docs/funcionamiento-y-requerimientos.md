@@ -1,15 +1,15 @@
 ﻿# FoodShare: funcionamiento, requerimientos y estado
 
-**Estado revisado:** 29 de noviembre de 2026.
+**Estado revisado:** 30 de noviembre de 2026.
 
 ## Notificaciones por correo
 
 - Se añadió una cola segura de correos transaccionales en `public.email_notification_outbox` y un envío desde Supabase Edge Function con plantilla HTML adaptable, personalizada en español y con identidad visual FoodShare. El correo de destino se obtiene del perfil asociado al evento; las claves del proveedor y del webhook permanecen en secretos del servidor/Vault, nunca en Angular.
 - Eventos cubiertos: nuevo registro de organización (aviso a administradores activos), aprobación o rechazo de una organización, nueva solicitud de una persona para unirse o pedir una ración, respuesta de la organización a esa solicitud, nueva solicitud para una donación, aceptación/rechazo de la solicitud y confirmación de recepción de una entrega; también se avisa cuando llega un mensaje nuevo al chat, sin incluir el texto privado en el correo.
 - La implementación usa `supabase/migrations/20261129130000_transactional_email_notifications.sql` y `supabase/functions/send-notification-email/index.ts`. Se apoya en cambios reales de PostgreSQL y conserva el chat y los avisos internos existentes.
-- **Pendiente de habilitar en cada proyecto Supabase:** desplegar la función, guardar `RESEND_API_KEY`, `EMAIL_WEBHOOK_SECRET`, `FOODSHARE_FROM_EMAIL` (dominio remitente verificado) y `FOODSHARE_SITE_URL` como secretos de Edge Functions; guardar la URL de la función y el mismo secreto de webhook en Vault; aplicar la migración después de configurar Vault. Los correos llegan a cuentas de Gmail u otros proveedores como correo normal; no se requiere acceso a Gmail del usuario.
+- **Estado operativo confirmado por el usuario (30 nov 2026):** las notificaciones por correo están funcionando en su entorno. La configuración usa SMTP de Gmail con contraseña de aplicación; no depende de un dominio verificado en Resend. Los secretos permanecen fuera del repositorio.
 - Esta integración avisa eventos operativos importantes, no cada edición de perfil, cambio de texto o actualización interna. Los mensajes del chat se notifican sin copiar su contenido. Los correos de autenticación (confirmación de cuenta/restablecimiento) siguen usando las plantillas y el SMTP de Supabase.
-- Hasta completar el despliegue y verificar un remitente con el proveedor, la cola puede guardar eventos como `queued` pero no se enviarán correos reales. La migración y la función no habilitan por sí solas el servicio externo.
+- La entrega de notificaciones fue confirmada por el usuario. La recuperación de contraseña también funciona mediante los correos de autenticación de Supabase. La prueba y el estado corresponden al entorno que usa el usuario.
 
 ## Flujo de entregas asignadas a voluntarios
 
@@ -17,9 +17,9 @@
 - La asignación queda ligada a `assigned_by_organization_id`. El voluntario puede liberar una asignación antes de iniciar la recogida; cuando la organización lo retira antes de empezar, la asignación vuelve a quedar disponible. No se permite retirar su membresía mientras tenga una entrega en curso (`pickup_in_progress` o `picked_up`).
 - El voluntario avanza mediante acciones validadas en Supabase: `assigned` → `pickup_in_progress` → `picked_up` → `delivered`. Al reportar la entrega, el flujo queda pendiente de que la organización beneficiaria confirme la recepción; la confirmación sigue siendo quien actualiza el inventario y marca el historial como verificado.
 - Las organizaciones solo pueden asignar voluntarios aceptados, activos y disponibles. Cada cambio de etapa se valida en una función RPC; el cliente ya no tiene permiso para modificar directamente las filas de `deliveries`.
-- Se envían correos al voluntario al asignarle, cambiarle, liberarle o cancelarle una entrega, y a las organizaciones cuando avanza el recorrido. Usa la cola y función de correo existentes; los avisos quedan en cola si la configuración SMTP/Vault aún no está habilitada.
+- Se envían correos al voluntario al asignarle, cambiarle, liberarle o cancelarle una entrega, y a las organizaciones cuando avanza el recorrido. Usa la cola y función de correo existentes; las notificaciones están operativas según la confirmación del usuario.
 - La interfaz muestra entregas activas, las que esperan confirmación de recepción y el historial confirmado. No se añade GPS en vivo ni comprobante fotográfico porque el modelo actual no almacena evidencia para esta tarea.
-- La lógica nueva está en `supabase/migrations/20261130110000_volunteer_delivery_workflow.sql`, después de `20261130100000_assign_deliveries_to_volunteers.sql`. La migración `20261130120000_repair_legacy_volunteer_assignments.sql` repara asignaciones anteriores que no guardaron la organización responsable. **Pendiente:** aplicar las migraciones en orden y revisar el historial remoto antes de desplegarlas; no se confirmó su ejecución en Supabase.
+- La lógica nueva está en `supabase/migrations/20261130110000_volunteer_delivery_workflow.sql`, después de `20261130100000_assign_deliveries_to_volunteers.sql`. `20261130120000_repair_legacy_volunteer_assignments.sql` repara asignaciones anteriores que no guardaron la organización responsable. **Estado operativo confirmado por el usuario (30 nov 2026):** las migraciones ya fueron aplicadas en Supabase. Falta confirmar en la interfaz que la asignación de Nashly aparezca en su panel de voluntariado.
 
 ## Actualización: ofertas ya solicitadas
 
@@ -52,7 +52,7 @@
 - Se corrigió el acceso desde el menú lateral del donante para navegar explícitamente a `/app/aid-requests` y cerrar el menú móvil al abrir la bandeja.
 - La bandeja ahora usa el contenedor de desplazamiento de Ionic (`ion-content`), para que las solicitudes y sus detalles inferiores puedan recorrerse verticalmente en escritorio y móvil.
 
-> **Para qué sirve este documento:** es el inventario funcional y la guía de seguimiento de FoodShare. Reúne las 30 funcionalidades acordadas, explica qué está implementado y qué falta, y registra las validaciones pendientes en Supabase. Actualízalo cuando cambie el sistema para que el equipo tenga una referencia compartida y no confunda pantallas, maquetas o tablas con funciones terminadas.
+> **Para qué sirve este documento:** es el inventario funcional y la guía de seguimiento de FoodShare. Reúne las 30 funcionalidades acordadas, explica qué está implementado y qué falta, y distingue el estado confirmado por el usuario de lo que aún requiere comprobación visual o técnica.
 
 ## Resumen de cambios recientes: donantes y beneficiarias
 
@@ -72,9 +72,9 @@ Esta sección reúne las funciones incorporadas recientemente y reemplaza las de
 
 - No hay GPS ni seguimiento de ubicación en vivo. Un enlace de mapas, cuando puede construirse, muestra una ruta estimada.
 - No hay coordenadas registradas para todas las organizaciones; sin ellas se usan direcciones disponibles y no se calculan distancias ficticias.
-- La asignación y el seguimiento operativo de voluntarios todavía no están integrados de extremo a extremo con este flujo.
+- La asignación y el seguimiento de voluntarios ya están conectados al flujo persistente de entregas. La aplicación de sus migraciones está confirmada; falta comprobar que las asignaciones existentes aparezcan correctamente en el panel del voluntario.
 - La cancelación de solicitudes por parte del beneficiario no está implementada en el mercado conectado.
-- Las migraciones nuevas requieren aplicación y validación en Supabase remoto antes de dar por comprobados los permisos y transiciones allí.
+- Las migraciones de notificaciones por correo y asignación de voluntarios mencionadas en este documento fueron aplicadas en el entorno Supabase del usuario. No se infiere el estado remoto de otras migraciones sin confirmación.
 
 ## Portal de apoyo alimentario para personas
 
@@ -241,7 +241,7 @@ Estados usados:
 | # | Requerimiento | Estado | SituaciÃ³n actual |
 |---|---|---|---|
 | 1 | Registro de usuarios | Parcial | Hay formularios por rol y una llamada a Supabase Auth. El trigger crea el perfil y los datos de organizacion o voluntariado. La conectividad del endpoint se comprobo desde el entorno local, pero falta validar el registro completo con el proyecto remoto y sus migraciones actualizadas. |
-| 2 | Inicio de sesion y autenticacion | Parcial | El servicio implementa acceso con correo y contrasena, OAuth con Google y restauracion de sesion. Para organizaciones se requiere `profiles.status = 'active'`, `organizations.verification_status = 'approved'` y `organizations.status = 'active'`. El codigo y la migracion sincronizan estos estados al aprobar; la ejecucion remota de la migracion aun debe confirmarse. Tras el acceso, la app abre Mi perfil y permite volver al panel del rol. |
+| 2 | Inicio de sesion y autenticacion | Parcial | El servicio implementa acceso con correo y contrasena, OAuth con Google, restauracion de sesion y recuperacion de contrasena por correo; el usuario confirma que esta ultima funciona. Para organizaciones se requiere `profiles.status = 'active'`, `organizations.verification_status = 'approved'` y `organizations.status = 'active'`. Tras el acceso, la app abre Mi perfil y permite volver al panel del rol. |
 | 3 | Gestion de perfiles y roles | Parcial | Hay una pantalla comun de perfil para los cuatro roles. El usuario puede editar nombre y telefono; correo y rol son de solo lectura. El editor de foto usa Supabase Storage y `profiles.avatar_path`; falta aplicar la migracion `20261104000000_foodshare_profile_avatars_storage.sql` en el proyecto remoto. Los datos institucionales y de voluntariado se muestran, pero aun no se editan desde esta pantalla. |
 | 30 | Permisos segun el rol | Parcial | Hay guards de Angular y politicas RLS en la migracion. Falta integrar las operaciones de negocio restantes y validar los permisos en el proyecto remoto. |
 
@@ -278,16 +278,16 @@ Estados usados:
     
 | # | Requerimiento | Estado | SituaciÃ³n actual |
 |---|---|---|---|
-| 17 | AsignaciÃ³n de voluntarios | Pendiente | `DeliveryService` asigna sobre datos en memoria. La tabla remota estÃ¡ definida, pero la asignaciÃ³n no estÃ¡ conectada. |
-| 18 | Fechas y horarios de recogida y entrega | Parcial | Se muestran los horarios persistidos de recogida y se ofrece una ruta estimada cuando hay direcciones; faltan asignaciÃ³n y operaciones del voluntario. |
-| 19 | GestiÃ³n de recogida y entrega | Parcial | La aceptaciÃ³n crea la entrega y la beneficiaria confirma la recepciÃ³n mediante RPC segura. AsignaciÃ³n y cambios de estado por voluntarios no estÃ¡n conectados de extremo a extremo. |
-| 22 | Registro y consulta de entregas realizadas | Parcial | Donante y beneficiaria consultan entregas y confirmaciones en sus paneles/historial. El mÃ³dulo genÃ©rico de entregas/asignaciones de voluntarios sigue siendo local. |
+| 17 | AsignaciÃ³n de voluntarios | Parcial | Donantes y beneficiarias pueden asignar una entrega persistente a un voluntario aprobado y disponible. Las migraciones están aplicadas; queda comprobar que las asignaciones existentes se muestren en el panel de voluntariado. |
+| 18 | Fechas y horarios de recogida y entrega | Parcial | Se muestran horarios persistidos y rutas estimadas. Las etapas operativas de recogida y entrega se actualizan desde el panel de voluntariado; no hay GPS en vivo. |
+| 19 | GestiÃ³n de recogida y entrega | Parcial | La entrega avanza por estados validados en Supabase y la organización beneficiaria confirma la recepción mediante RPC segura. Falta verificar el flujo completo con asignación real en el entorno del usuario. |
+| 22 | Registro y consulta de entregas realizadas | Parcial | Donante, beneficiaria y voluntario consultan los datos persistidos según su rol. El historial del voluntario registra entregas cuya recepción fue confirmada por la beneficiaria. |
 
 ### 3.6 Notificaciones, historial e incidencias
 
 | # | Requerimiento | Estado | SituaciÃ³n actual |
 |---|---|---|---|
-| 20 | Notificaciones a usuarios | Pendiente | Hay tabla y un servicio en memoria; faltan persistencia y generaciÃ³n de notificaciones por eventos. |
+| 20 | Notificaciones a usuarios | Implementado | Las notificaciones por correo están operativas según confirmación del usuario; se apoyan en la cola persistente y en eventos del sistema. La recuperación de contraseña usa los correos de autenticación de Supabase y también está confirmada como funcional. |
 | 21 | Historial de donaciones y solicitudes | Parcial | El historial del donante y las entregas recibidas de la beneficiaria consultan los registros persistentes disponibles; otras vistas genÃ©ricas pueden seguir usando memoria. |
 | 27 | GestiÃ³n de incidencias o reportes | Pendiente | La tabla `incidents` estÃ¡ definida; faltan formularios, consultas y gestiÃ³n desde la aplicaciÃ³n. |
 
@@ -308,7 +308,7 @@ Estados usados:
 
 ## 4. Funciones conectadas actualmente
 
-1. **Autenticacion y perfiles:** `AuthService` usa Supabase Auth para registro, inicio de sesion por contrasena y OAuth con Google. La creacion del perfil depende del trigger incluido en la migracion. Se identificaron causas distintas: metadata `avatar_url` excesiva que generaba HTTP 520 en la API REST, correos sin confirmar que reciben HTTP 400, y perfiles/organizaciones con estados pendientes que son rechazados despues de autenticar. Para organizaciones, la migracion `20261104120000_confirm_organization_email_on_approval.sql` sincroniza confirmacion de correo y activacion del perfil con la aprobacion administrativa.
+1. **Autenticacion y perfiles:** `AuthService` usa Supabase Auth para registro, inicio de sesion por contrasena, OAuth con Google y recuperación de contraseña por correo. El usuario confirma que el flujo de recuperación funciona. La creación del perfil depende del trigger incluido en la migración. Para organizaciones, `20261104120000_confirm_organization_email_on_approval.sql` sincroniza la confirmación del correo y la activación del perfil con la aprobación administrativa.
 2. **Control de sesiÃ³n y rutas:** se restaura la sesiÃ³n y los guards protegen los paneles segÃºn el rol almacenado en `profiles`.
 3. **Revision de organizaciones:** el panel administrativo consulta instituciones pendientes, verificadas y rechazadas, permite buscar por nombre, correo o representante y actualiza aprobacion/rechazo en Supabase con RLS.
 4. **Perfil personal:** todos los paneles muestran una entrada de perfil con el correo de la sesion. La pagina comun obtiene nombre, correo, telefono, rol y ruta de foto del perfil autenticado; permite cambiar nombre y telefono, subir/cambiar foto en Storage, muestra informacion asociada de organizaciones o voluntariado e incluye cierre de sesion local. Despues de iniciar sesion con correo o Google, se abre primero esta pantalla.
@@ -332,25 +332,19 @@ El formulario del donante carga las categorÃ­as activas y guarda las publicaci
 
 ## 6. Datos demostrativos
 
-Los servicios siguientes heredan de `InMemoryCrudService` y no persisten datos en Supabase:
+Algunos servicios CRUD genéricos heredados de `InMemoryCrudService` conservan datos en memoria para operaciones que aún los consumen. No representan los flujos operativos conectados.
 
-- Donaciones y disponibilidad.
-- Solicitudes y reservas.
-- Entregas y asignaciones de voluntarios.
-- Organizaciones, usuarios, voluntariado y notificaciones a traves de los servicios CRUD genericos, que aun usan memoria. Las pantallas administrativas de usuarios e instituciones y los catalogos no usan esos servicios: consultan Supabase directamente.
-
-El flujo dedicado de donaciones del donante y de bÃºsqueda/solicitudes/recepciÃ³n de la beneficiaria consulta y actualiza Supabase. Las operaciones genÃ©ricas que heredan de `InMemoryCrudService`, incluidas asignaciones y seguimiento de voluntarios, siguen siendo locales. El contenido de los paneles conectados depende de datos reales y de que las polÃ­ticas y migraciones requeridas estÃ©n aplicadas en el proyecto Supabase correcto.
+Los paneles dedicados de donantes, beneficiarias y voluntarios usan `AuthService` y Supabase para las publicaciones, solicitudes, reservas, entregas, asignaciones, avances de recogida y confirmación de recepción. Las notificaciones por correo también usan la cola persistente de Supabase y están confirmadas como operativas por el usuario. Antes de considerar una función terminada, debe verificarse su comportamiento con el rol y los datos correspondientes.
 
 ## 7. Proximos pasos recomendados
 
-1. **Verificar el acceso de organizaciones aprobadas:** aplicar `supabase/migrations/20261104120000_confirm_organization_email_on_approval.sql` al proyecto remoto. Luego consultar `profiles.status`, `organizations.verification_status`, `organizations.status` y `auth.users.email_confirmed_at` para la cuenta afectada. Se espera `active`, `approved`, `active` y una fecha de confirmacion. La ultima captura todavia muestra el aviso de organizacion pendiente, por lo que no se debe considerar validado el login hasta comprobar esos valores y completar una entrada real.
-2. **Confirmar las cuentas y aprobaciones:** comprobar que la cuenta administradora tenga `role = 'admin'` y `status = 'active'`, y que una institucion aprobada pueda iniciar sesion despues de aplicar la migracion.
-3. **Completar el apartado de perfil:** permitir edicion persistente de los datos de organizacion y voluntariado, con validacion y permisos RLS.
-4. **Verificar el flujo donante-beneficiaria en Supabase remoto:** aplicar/verificar las migraciones de imÃ¡genes, gestiÃ³n, lectura de solicitudes aceptadas, confirmaciÃ³n de entrega, acceso al perfil y renovaciÃ³n de ofertas; validar las polÃ­ticas con cuentas de cada rol.
-5. **Completar operaciones pendientes:** implementar cancelaciÃ³n de solicitudes por beneficiarias y asignaciÃ³n/seguimiento de voluntarios con permisos RLS y estados persistentes.
-6. **Completar el módulo de voluntariado:** conectar asignaciones y estados operativos de recogida/entrega a Supabase; la confirmación de recepción por la beneficiaria y el historial básico ya están conectados.
-7. **Completar administracion y seguimiento:** habilitar acciones seguras sobre cuentas, confirmar la migracion de catalogos en el proyecto remoto y completar notificaciones, incidencias y reputacion.
-8. **Revisar RLS y preparar despliegue:** comprobar cada operacion por rol y resolver los limites de estilos de la compilacion de produccion antes de publicar.
+1. **Verificar la asignación de Nashly:** después de aplicar `20261130120000_repair_legacy_volunteer_assignments.sql`, recargar el panel de voluntariado y confirmar que aparece la entrega asignada y se pueden avanzar sus estados.
+2. **Completar la revisión por roles:** recorrer registro, acceso, solicitudes, cancelaciones permitidas, asignación y recepción con cuentas de donante, beneficiaria, voluntario y administración.
+3. **Completar el perfil institucional y voluntario:** permitir editar los datos correspondientes con validación y permisos RLS.
+4. **Revisar el estado remoto de las demás migraciones** que no están marcadas como aplicadas en las secciones de este documento.
+5. **Completar incidencias y reputación:** las tablas existen, pero faltan flujos de usuario para registrar, gestionar y consultar estos datos.
+6. **Mejorar el mapa:** facilitar que las organizaciones corrijan sus coordenadas y completar ubicaciones que aún no tengan precisión de dirección.
+7. **Preparar el despliegue:** verificar permisos RLS por rol, configuración segura de secretos y funcionamiento en móviles y escritorio.
 
 ## 8. Reglas para futuros cambios
 
