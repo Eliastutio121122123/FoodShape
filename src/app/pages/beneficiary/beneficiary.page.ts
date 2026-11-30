@@ -41,6 +41,7 @@ export class BeneficiaryPage {
   readonly volunteerReviewMessage = signal('');
   readonly approvedVolunteers = signal<VolunteerOrganizationMember[]>([]);
   readonly assigningDeliveryId = signal<string | null>(null);
+  readonly selectedVolunteerByDelivery = signal<Readonly<Record<string, string>>>({});
   readonly assignmentError = signal('');
   readonly assignmentMessage = signal('');
 
@@ -102,8 +103,20 @@ export class BeneficiaryPage {
     });
   }
 
-  assignRequestDelivery(request: BeneficiaryRequest, event: Event): void {
+  selectedVolunteerId(request: BeneficiaryRequest): string {
+    return request.deliveryId
+      ? this.selectedVolunteerByDelivery()[request.deliveryId] ?? request.volunteerId ?? ''
+      : '';
+  }
+
+  selectVolunteerForDelivery(request: BeneficiaryRequest, event: Event): void {
+    if (!request.deliveryId) return;
     const volunteerId = (event.target as HTMLSelectElement).value;
+    this.selectedVolunteerByDelivery.update((selected) => ({ ...selected, [request.deliveryId!]: volunteerId }));
+  }
+
+  assignRequestDelivery(request: BeneficiaryRequest): void {
+    const volunteerId = this.selectedVolunteerId(request);
     if (!request.deliveryId || !volunteerId || this.assigningDeliveryId()) return;
     this.assigningDeliveryId.set(request.deliveryId);
     this.assignmentError.set('');
