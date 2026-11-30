@@ -154,3 +154,45 @@ $$;
 
 revoke all on function public.get_volunteer_organization_applications() from public, anon;
 grant execute on function public.get_volunteer_organization_applications() to authenticated;
+
+create or replace function public.get_volunteer_organization_directory()
+returns table (
+  id uuid,
+  name text,
+  organization_type text,
+  profile_type text,
+  address text,
+  city text,
+  phone text,
+  latitude numeric,
+  longitude numeric,
+  location_precision text
+)
+language plpgsql
+stable
+security definer
+set search_path = public, auth, pg_temp
+as $$
+begin
+  if not exists (
+    select 1 from public.profiles profile
+    where profile.id = auth.uid() and profile.role = 'volunteer' and profile.status = 'active'
+  ) then
+    raise exception 'Esta sección es solo para cuentas activas de voluntariado.' using errcode = '42501';
+  end if;
+
+  return query
+  select organization.id, organization.name, organization.organization_type,
+         organization.profile_type, organization.address, organization.city,
+         organization.phone, organization.latitude, organization.longitude,
+         organization.location_precision
+    from public.organizations organization
+   where organization.verification_status = 'approved'
+     and organization.status = 'active'
+     and organization.organization_type in ('donor', 'beneficiary')
+   order by organization.name;
+end;
+$$;
+
+revoke all on function public.get_volunteer_organization_directory() from public, anon;
+grant execute on function public.get_volunteer_organization_directory() to authenticated;

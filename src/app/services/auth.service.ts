@@ -1,6 +1,6 @@
 import { Injectable, computed, inject, signal } from '@angular/core';
 import { createClient, RealtimeChannel, SupabaseClient } from '@supabase/supabase-js';
-import { firstValueFrom, from, Observable } from 'rxjs';
+import { from, Observable } from 'rxjs';
 import { environment } from '../../environments/environment';
 import { MapServicesService } from './map-services.service';
 
@@ -732,18 +732,24 @@ export class AuthService {
     return from((async () => {
       const { data: { user }, error: userError } = await this.supabase.auth.getUser();
       if (userError || !user) throw userError ?? new Error('Inicia sesión para consultar organizaciones.');
-      const { data, error } = await this.supabase.rpc('get_person_organization_map_directory');
-      if (error) throw error;
-      const rows = (data ?? []) as { id: string; name: string; organization_type: 'donor' | 'beneficiary'; profile_type: string | null;
-        address: string; city: string; phone: string; latitude: number | string | null; longitude: number | string | null;
-        location_precision: 'address' | 'city' | 'unknown' }[];
       const needle = city.trim().toLocaleLowerCase();
-      return rows.filter((item) => !needle || String(item.city ?? '').toLocaleLowerCase().includes(needle))
-        .map((item) => ({ id: item.id, name: item.name, organizationType: item.organization_type, profileType: item.profile_type,
-          address: item.address, city: item.city, phone: item.phone,
-          latitude: item.latitude === null ? null : Number(item.latitude), longitude: item.longitude === null ? null : Number(item.longitude),
-          locationPrecision: item.location_precision }));
+      return (await this.fetchOrganizationDirectory('get_person_organization_map_directory'))
+        .filter((item) => !needle || item.city.toLocaleLowerCase().includes(needle));
     })());
+  }
+
+  private async fetchOrganizationDirectory(
+    rpcName: 'get_person_organization_map_directory' | 'get_volunteer_organization_directory',
+  ): Promise<CommunityOrganization[]> {
+    const { data, error } = await this.supabase.rpc(rpcName);
+    if (error) throw error;
+    const rows = (data ?? []) as { id: string; name: string; organization_type: 'donor' | 'beneficiary'; profile_type: string | null;
+      address: string; city: string; phone: string; latitude: number | string | null; longitude: number | string | null;
+      location_precision: 'address' | 'city' | 'unknown' }[];
+    return rows.map((item) => ({ id: item.id, name: item.name, organizationType: item.organization_type, profileType: item.profile_type,
+      address: item.address, city: item.city, phone: item.phone,
+      latitude: item.latitude === null ? null : Number(item.latitude), longitude: item.longitude === null ? null : Number(item.longitude),
+      locationPrecision: item.location_precision }));
   }
 
   loadVolunteerOrganizations(): Observable<{ organizations: CommunityOrganization[]; applications: VolunteerOrganizationApplication[] }> {
@@ -751,7 +757,7 @@ export class AuthService {
       const { data: { user }, error: userError } = await this.supabase.auth.getUser();
       if (userError || !user) throw userError ?? new Error('Inicia sesión para explorar organizaciones.');
       const [organizations, applicationResult] = await Promise.all([
-        firstValueFrom(this.loadCommunityDirectory()),
+        this.fetchOrganizationDirectory('get_volunteer_organization_directory'),
         this.supabase.rpc('get_volunteer_organization_applications'),
       ]);
       if (applicationResult.error) throw applicationResult.error;
