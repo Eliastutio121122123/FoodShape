@@ -8,6 +8,7 @@
       <nav>
         <button [class.active]="section() === 'dashboard'" (click)="select('dashboard')"><i>⌂</i> Inicio</button>
         <button [class.active]="section() === 'deliveries'" (click)="select('deliveries')"><i>⌖</i> Mis entregas @if (activeCount() > 0) {<b>{{ activeCount() }}</b>}</button>
+        <button [class.active]="section() === 'organizations'" (click)="select('organizations')"><i>♡</i> Organizaciones</button>
         <button [class.active]="section() === 'history'" (click)="select('history')"><i>◷</i> Historial</button>
       </nav>
       <div class="availability">
@@ -20,7 +21,7 @@
     </aside>
 
     <section class="main-area">
-      <header class="desktop-topbar"><div><span>Panel de voluntariado</span><b>/</b><strong>{{ section() === 'dashboard' ? 'Inicio' : section() === 'deliveries' ? 'Mis entregas' : section() === 'detail' ? 'Detalle de entrega' : section() === 'update' ? 'Actualizar entrega' : 'Historial' }}</strong></div><div><button class="help">Ayuda</button><button class="notification">♧<b></b></button></div></header>
+      <header class="desktop-topbar"><div><span>Panel de voluntariado</span><b>/</b><strong>{{ section() === 'dashboard' ? 'Inicio' : section() === 'deliveries' ? 'Mis entregas' : section() === 'organizations' ? 'Organizaciones' : section() === 'detail' ? 'Detalle de entrega' : section() === 'update' ? 'Actualizar entrega' : 'Historial' }}</strong></div><div><button class="help">Ayuda</button><button class="notification">♧<b></b></button></div></header>
 
       @if (dashboardLoading()) {
         <section class="loading-state"><p>Cargando tu panel…</p></section>
@@ -91,6 +92,26 @@
               }
             </section>
           }
+        }
+
+        @if (section() === 'organizations') {
+          <section class="page-title"><div><span class="eyebrow">COLABORA CON TU COMUNIDAD</span><h1>Organizaciones</h1><p>Explora instituciones verificadas y solicita unirte como voluntario. Cada organización responderá desde su panel.</p></div></section>
+          @if (applicationMessage()) { <p class="volunteer-feedback" role="status">{{ applicationMessage() }}</p> }
+          @if (organizationsError()) { <div class="error-state" role="alert"><p>{{ organizationsError() }}</p><button (click)="loadOrganizations()">Reintentar</button></div> }
+          @if (organizationsLoading()) { <p class="empty-state" role="status">Cargando organizaciones…</p> }
+          @else {
+            @if (organizations().length) {
+              <section class="organization-directory">
+                @for (organization of organizations(); track organization.id) {
+                  <article class="organization-card"><span class="organization-symbol">{{ organization.organizationType === 'donor' ? '✦' : '♡' }}</span><div class="organization-copy"><span class="organization-kind">{{ organizationTypeLabel(organization.organizationType) }}</span><h2>{{ organization.name }}</h2><p>{{ organization.profileType || 'Institución comunitaria' }}</p><small>{{ organization.city || 'República Dominicana' }}</small></div><button (click)="applyToOrganization(organization)" [disabled]="applicationSendingId() !== null">{{ applicationSendingId() === organization.id ? 'Enviando…' : applicationFor(organization.id)?.status === 'rejected' ? 'Solicitar de nuevo' : 'Quiero unirme' }}</button></article>
+                }
+              </section>
+            } @else { <p class="empty-state">Ahora mismo no hay organizaciones verificadas disponibles para solicitar un voluntariado.</p> }
+          }
+          <section class="volunteer-applications"><header><span class="eyebrow">SEGUIMIENTO</span><h2>Mis solicitudes</h2></header>
+            @for (application of applications(); track application.id) { <article><div><strong>{{ application.organizationName }}</strong><small>{{ organizationTypeLabel(application.organizationType) }} · {{ application.city || 'República Dominicana' }}</small></div><span class="application-status" [class.approved]="application.status === 'approved'" [class.rejected]="application.status === 'rejected'">{{ applicationStatusLabel(application.status) }}</span></article> }
+            @empty { <p>Aún no has enviado solicitudes para unirte.</p> }
+          </section>
         }
 
         @if (section() === 'detail') {

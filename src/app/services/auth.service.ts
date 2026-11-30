@@ -1,6 +1,6 @@
 import { Injectable, computed, inject, signal } from '@angular/core';
 import { createClient, RealtimeChannel, SupabaseClient } from '@supabase/supabase-js';
-import { from, Observable } from 'rxjs';
+import { firstValueFrom, from, Observable } from 'rxjs';
 import { environment } from '../../environments/environment';
 import { MapServicesService } from './map-services.service';
 
@@ -226,6 +226,26 @@ export interface CommunityOrganization {
   id: string; name: string; organizationType: 'donor' | 'beneficiary'; profileType: string | null;
   address: string; city: string; phone: string; latitude: number | null; longitude: number | null;
   locationPrecision: 'address' | 'city' | 'unknown';
+}
+export interface VolunteerOrganizationApplication {
+  id: string;
+  organizationId: string;
+  organizationName: string;
+  organizationType: 'donor' | 'beneficiary';
+  city: string;
+  status: 'pending' | 'approved' | 'rejected';
+  message: string;
+  createdAt: string;
+}
+export interface VolunteerApplicant {
+  id: string;
+  volunteerId: string;
+  volunteerName: string;
+  availabilityZone: string;
+  transportType: string | null;
+  status: 'pending' | 'approved' | 'rejected';
+  message: string;
+  createdAt: string;
 }
 export interface PersonalAidRequest {
   id: string; personId: string; organizationId: string; donationId: string | null; organizationName: string; organizationType: 'donor' | 'beneficiary';
@@ -723,6 +743,70 @@ export class AuthService {
           address: item.address, city: item.city, phone: item.phone,
           latitude: item.latitude === null ? null : Number(item.latitude), longitude: item.longitude === null ? null : Number(item.longitude),
           locationPrecision: item.location_precision }));
+    })());
+  }
+
+  loadVolunteerOrganizations(): Observable<{ organizations: CommunityOrganization[]; applications: VolunteerOrganizationApplication[] }> {
+    return from((async () => {
+      const { data: { user }, error: userError } = await this.supabase.auth.getUser();
+      if (userError || !user) throw userError ?? new Error('Inicia sesión para explorar organizaciones.');
+      const [organizations, applicationResult] = await Promise.all([
+        firstValueFrom(this.loadCommunityDirectory()),
+        this.supabase.rpc('get_volunteer_organization_applications'),
+      ]);
+      if (applicationResult.error) throw applicationResult.error;
+      const rows = (applicationResult.data ?? []) as Record<string, unknown>[];
+      const applicationByOrganization = new Map(rows.map((row) => [String(row['organization_id']), row]));
+      const mappedApplications: VolunteerOrganizationApplication[] = rows.map((row) => ({
+        id: String(row['application_id']), organizationId: String(row['organization_id']),
+        organizationName: String(row['organization_name']),
+        organizationType: row['organization_type'] as 'donor' | 'beneficiary', city: String(row['city'] ?? ''),
+        status: row['status'] as VolunteerOrganizationApplication['status'],
+        message: String(row['message'] ?? ''), createdAt: String(row['created_at']),
+      }));
+      return { organizations: (organizations ?? []).filter((organization) => {
+        const application = applicationByOrganization.get(organization.id);
+        return !application || application['status'] === 'rejected';
+      }), applications: mappedApplications };
+    })());
+  }
+
+  submitVolunteerOrganizationApplication(organizationId: string, message = ''): Observable<void> {
+    return from((async () => {
+      const { data: { user }, error: userError } = await this.supabase.auth.getUser();
+      if (userError || !user) throw userError ?? new Error('Inicia sesión para enviar la solicitud.');
+      const { data: existing, error: readError } = await this.supabase.from('volunteer_organization_applications')
+        .select('id, status').eq('volunteer_id', user.id).eq('organization_id', organizationId).maybeSingle();
+      if (readError) throw readError;
+      if (existing?.status === 'pending' || existing?.status === 'approved') throw new Error('Ya tienes una solicitud activa para esta organización.');
+      const result = existing
+        ? await this.supabase.from('volunteer_organization_applications').update({ status: 'pending', message: message.trim(), created_at: new Date().toISOString(), reviewed_at: null }).eq('id', existing.id)
+        : await this.supabase.from('volunteer_organization_applications').insert({ volunteer_id: user.id, organization_id: organizationId, message: message.trim() });
+      if (result.error) throw result.error;
+    })());
+  }
+
+  loadOrganizationVolunteerApplications(): Observable<VolunteerApplicant[]> {
+    return from((async () => {
+      const { data, error } = await this.supabase.rpc('get_organization_volunteer_applications');
+      if (error) throw error;
+      return ((data ?? []) as Record<string, unknown>[]).map((row) => ({
+        id: String(row['application_id']), volunteerId: String(row['volunteer_id']),
+        volunteerName: String(row['volunteer_name'] ?? 'Voluntario'),
+        availabilityZone: String(row['availability_zone'] ?? ''),
+        transportType: row['transport_type'] ? String(row['transport_type']) : null,
+        status: row['status'] as VolunteerApplicant['status'], message: String(row['message'] ?? ''),
+        createdAt: String(row['created_at']),
+      }));
+    })());
+  }
+
+  reviewVolunteerOrganizationApplication(applicationId: string, status: 'approved' | 'rejected'): Observable<void> {
+    return from((async () => {
+      const { data, error } = await this.supabase.from('volunteer_organization_applications')
+        .update({ status, reviewed_at: new Date().toISOString() }).eq('id', applicationId).eq('status', 'pending').select('id').maybeSingle();
+      if (error) throw error;
+      if (!data) throw new Error('La solicitud ya fue revisada o no tienes permisos para responderla.');
     })());
   }
 

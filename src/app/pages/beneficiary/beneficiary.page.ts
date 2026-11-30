@@ -1,8 +1,8 @@
 import { Component, computed, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
-import { AuthService, BeneficiaryDashboardSnapshot, BeneficiaryDonation, BeneficiaryRequest } from '../../services/auth.service';
+import { AuthService, BeneficiaryDashboardSnapshot, BeneficiaryDonation, BeneficiaryRequest, VolunteerApplicant } from '../../services/auth.service';
 
-type BeneficiarySection = 'home' | 'search' | 'requests' | 'history' | 'detail';
+type BeneficiarySection = 'home' | 'search' | 'requests' | 'history' | 'detail' | 'volunteers';
 
 @Component({
   selector: 'app-beneficiary',
@@ -34,6 +34,11 @@ export class BeneficiaryPage {
   readonly cancellingRequestId = signal<string | null>(null);
   readonly cancellationError = signal('');
   readonly cancellationMessage = signal('');
+  readonly volunteerApplications = signal<VolunteerApplicant[]>([]);
+  readonly volunteerApplicationsLoading = signal(false);
+  readonly volunteerApplicationsError = signal('');
+  readonly volunteerReviewingId = signal<string | null>(null);
+  readonly volunteerReviewMessage = signal('');
 
   readonly availableDonations = computed(() => this.data()?.donations ?? []);
   readonly donationCategories = computed(() => ['Todas', ...new Set(this.availableDonations().map((donation) => donation.categoryName))]);
@@ -82,6 +87,30 @@ export class BeneficiaryPage {
     this.section.set(section);
     this.selectedDonation.set(null);
     if (section === 'requests' || section === 'history') this.reload();
+    if (section === 'volunteers') this.loadVolunteerApplications();
+  }
+
+  loadVolunteerApplications(): void {
+    this.volunteerApplicationsLoading.set(true);
+    this.volunteerApplicationsError.set('');
+    this.auth.loadOrganizationVolunteerApplications().subscribe({
+      next: (items) => { this.volunteerApplications.set(items); this.volunteerApplicationsLoading.set(false); },
+      error: (error: Error) => { this.volunteerApplicationsError.set(error.message || 'No se pudieron cargar las solicitudes de voluntariado.'); this.volunteerApplicationsLoading.set(false); },
+    });
+  }
+
+  reviewVolunteer(application: VolunteerApplicant, status: 'approved' | 'rejected'): void {
+    if (this.volunteerReviewingId()) return;
+    this.volunteerReviewingId.set(application.id);
+    this.volunteerReviewMessage.set('');
+    this.auth.reviewVolunteerOrganizationApplication(application.id, status).subscribe({
+      next: () => {
+        this.volunteerReviewingId.set(null);
+        this.volunteerReviewMessage.set(status === 'approved' ? `Solicitud de ${application.volunteerName} aceptada.` : 'Solicitud rechazada.');
+        this.loadVolunteerApplications();
+      },
+      error: (error: Error) => { this.volunteerReviewingId.set(null); this.volunteerApplicationsError.set(error.message || 'No se pudo responder a la solicitud.'); },
+    });
   }
   updateSearch(event: Event): void { this.query.set((event.target as HTMLInputElement).value); }
   setCategory(category: string): void { this.selectedCategory.set(category); }

@@ -14,6 +14,7 @@
         <button [class.active]="section() === 'dashboard'" (click)="select('dashboard')"><i>⌂</i> Inicio</button>
         <button [class.active]="section() === 'donations'" (click)="select('donations')"><i>▣</i> Mis donaciones</button>
         <button [class.active]="section() === 'requests'" (click)="select('requests')"><i>◫</i> Solicitudes <b>{{ pendingRequestCount() }}</b></button>
+        <button [class.active]="section() === 'volunteers'" (click)="select('volunteers')"><i>♧</i> Voluntarios @if (pendingVolunteerCount() > 0) {<b>{{ pendingVolunteerCount() }}</b>}</button>
         <button type="button" (click)="openPersonalAidRequests()"><i>♡</i> Solicitudes de apoyo personal</button>
         <button [class.active]="section() === 'history'" (click)="select('history')"><i>◷</i> Historial</button>
       </nav>
@@ -22,7 +23,7 @@
     </aside>
 
     <section class="main-area">
-      <header class="desktop-topbar"><div><span>Organización donante</span><b>/</b><strong>{{ section() === 'dashboard' ? 'Inicio' : section() === 'donations' ? 'Mis donaciones' : section() === 'requests' ? 'Solicitudes' : section() === 'history' ? 'Historial' : section() === 'edit' ? 'Editar donación' : 'Nueva donación' }}</strong></div><div><button class="help">Ayuda</button><button class="notification" aria-label="Notificaciones">♧<b></b></button></div></header>
+      <header class="desktop-topbar"><div><span>Organización donante</span><b>/</b><strong>{{ section() === 'dashboard' ? 'Inicio' : section() === 'donations' ? 'Mis donaciones' : section() === 'requests' ? 'Solicitudes' : section() === 'volunteers' ? 'Voluntarios' : section() === 'history' ? 'Historial' : section() === 'edit' ? 'Editar donación' : 'Nueva donación' }}</strong></div><div><button class="help">Ayuda</button><button class="notification" aria-label="Notificaciones">♧<b></b></button></div></header>
 
       @if (section() === 'dashboard') {
         <section class="welcome"><div><span class="eyebrow">ESPACIO DE TU ORGANIZACIÓN</span><h1>Bienvenidos a FoodShare <i>✦</i></h1><p>Desde aquí puedes compartir alimentos, responder solicitudes y seguir el impacto de tu organización.</p></div><button (click)="select('create')">＋ Nueva donación</button></section>
@@ -100,6 +101,18 @@
             } @empty { <p class="dashboard-state">{{ requestStatusFilter() === 'pending' ? 'No tienes solicitudes pendientes.' : requestStatusFilter() === 'accepted' ? 'No hay solicitudes aceptadas en curso.' : 'Todavía no hay solicitudes finalizadas.' }}</p> }
           </section>
         }
+      }
+
+      @if (section() === 'volunteers') {
+        <section class="page-heading"><div><span class="eyebrow">EQUIPO DE APOYO</span><h1>Voluntarios</h1><p>Revisa las solicitudes de personas que quieren colaborar con tu organización.</p></div></section>
+        @if (volunteerReviewMessage()) { <p class="volunteer-feedback" role="status">{{ volunteerReviewMessage() }}</p> }
+        @if (volunteerApplicationsLoading()) { <p class="dashboard-state" role="status">Cargando solicitudes de voluntariado…</p> }
+        @else if (volunteerApplicationsError()) { <div class="dashboard-state dashboard-error" role="alert"><span>{{ volunteerApplicationsError() }}</span><button (click)="loadVolunteerApplications()">Intentar de nuevo</button></div> }
+        @else { <section class="volunteer-application-list">
+          @for (application of volunteerApplications(); track application.id) {
+            <article><div class="volunteer-applicant-avatar">{{ initials(application.volunteerName) }}</div><div class="volunteer-applicant-info"><h2>{{ application.volunteerName }}</h2><span>{{ application.availabilityZone || 'Zona no indicada' }}@if (application.transportType) { · {{ application.transportType }} }</span><p>{{ application.message || 'Quiere colaborar con tu organización y apoyar las entregas de alimentos.' }}</p><small>Solicitud recibida {{ recentAge(application.createdAt).toLocaleLowerCase() }}</small></div><div class="volunteer-applicant-actions">@if (application.status === 'pending') { <button class="accept-action" [disabled]="volunteerReviewingId() !== null" (click)="reviewVolunteer(application, 'approved')">{{ volunteerReviewingId() === application.id ? 'Guardando…' : 'Aceptar' }}</button><button class="reject-action" [disabled]="volunteerReviewingId() !== null" (click)="reviewVolunteer(application, 'rejected')">Rechazar</button> } @else { <span class="application-status" [class.approved]="application.status === 'approved'" [class.rejected]="application.status === 'rejected'">{{ application.status === 'approved' ? 'Aceptada' : 'No aceptada' }}</span> }</div></article>
+          } @empty { <p class="dashboard-state">Todavía no hay solicitudes de voluntariado para esta organización.</p> }
+        </section> }
       }
 
       @if (section() === 'history') {

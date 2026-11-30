@@ -1,9 +1,9 @@
 import { Component, computed, inject, OnInit, signal } from '@angular/core';
 import { IonContent } from '@ionic/angular';
 import { Router, RouterLink } from '@angular/router';
-import { AccountProfile, AuthService, VolunteerDashboardSnapshot, VolunteerDeliveryItem } from '../../services/auth.service';
+import { AccountProfile, AuthService, CommunityOrganization, VolunteerDashboardSnapshot, VolunteerDeliveryItem, VolunteerOrganizationApplication } from '../../services/auth.service';
 
-type VolunteerSection = 'dashboard' | 'deliveries' | 'detail' | 'update' | 'history';
+type VolunteerSection = 'dashboard' | 'deliveries' | 'organizations' | 'detail' | 'update' | 'history';
 
 @Component({
   selector: 'app-volunteer',
@@ -25,6 +25,12 @@ export class VolunteerPage implements OnInit {
   readonly selectedDelivery = signal<VolunteerDeliveryItem | null>(null);
   readonly isAvailable = signal(false);
   readonly togglingAvailability = signal(false);
+  readonly organizations = signal<CommunityOrganization[]>([]);
+  readonly applications = signal<VolunteerOrganizationApplication[]>([]);
+  readonly organizationsLoading = signal(false);
+  readonly organizationsError = signal('');
+  readonly applicationSendingId = signal<string | null>(null);
+  readonly applicationMessage = signal('');
 
   // ── Datos derivados del perfil ─────────────────────────────────────
   readonly avatarUrl = computed(() => this.profile()?.avatarUrl ?? this.auth.currentAvatarUrl() ?? null);
@@ -128,6 +134,53 @@ export class VolunteerPage implements OnInit {
   select(section: VolunteerSection): void {
     this.section.set(section);
     this.menuOpen.set(false);
+    if (section === 'organizations') this.loadOrganizations();
+  }
+
+  loadOrganizations(): void {
+    this.organizationsLoading.set(true);
+    this.organizationsError.set('');
+    this.auth.loadVolunteerOrganizations().subscribe({
+      next: (result) => {
+        this.organizations.set(result.organizations);
+        this.applications.set(result.applications);
+        this.organizationsLoading.set(false);
+      },
+      error: (error: Error) => {
+        this.organizationsError.set(error.message || 'No se pudieron cargar las organizaciones.');
+        this.organizationsLoading.set(false);
+      },
+    });
+  }
+
+  applicationFor(organizationId: string): VolunteerOrganizationApplication | null {
+    return this.applications().find((application) => application.organizationId === organizationId) ?? null;
+  }
+
+  applyToOrganization(organization: CommunityOrganization): void {
+    if (this.applicationSendingId()) return;
+    this.applicationSendingId.set(organization.id);
+    this.applicationMessage.set('');
+    this.organizationsError.set('');
+    this.auth.submitVolunteerOrganizationApplication(organization.id).subscribe({
+      next: () => {
+        this.applicationSendingId.set(null);
+        this.applicationMessage.set(`Tu solicitud para unirte a ${organization.name} fue enviada.`);
+        this.loadOrganizations();
+      },
+      error: (error: Error) => {
+        this.applicationSendingId.set(null);
+        this.organizationsError.set(error.message || 'No se pudo enviar la solicitud.');
+      },
+    });
+  }
+
+  applicationStatusLabel(status: VolunteerOrganizationApplication['status']): string {
+    return status === 'approved' ? 'Aceptada' : status === 'rejected' ? 'No aceptada' : 'Pendiente';
+  }
+
+  organizationTypeLabel(type: CommunityOrganization['organizationType']): string {
+    return type === 'donor' ? 'Organización donante' : 'Organización beneficiaria';
   }
 
   toggleMenu(): void {

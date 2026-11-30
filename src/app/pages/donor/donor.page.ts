@@ -3,9 +3,9 @@ import { DecimalPipe } from '@angular/common';
 import { IonContent } from '@ionic/angular';
 import { Router, RouterLink } from '@angular/router';
 import { Observable } from 'rxjs';
-import { AuthService, DonorDashboardSnapshot, DonorDonationCreateOptions, DonorHistorySnapshot, DonorManagementDonation, DonorRequestInboxItem } from '../../services/auth.service';
+import { AuthService, DonorDashboardSnapshot, DonorDonationCreateOptions, DonorHistorySnapshot, DonorManagementDonation, DonorRequestInboxItem, VolunteerApplicant } from '../../services/auth.service';
 
-type DonorSection = 'dashboard' | 'donations' | 'requests' | 'history' | 'create' | 'edit';
+type DonorSection = 'dashboard' | 'donations' | 'requests' | 'volunteers' | 'history' | 'create' | 'edit';
 type DonationStatusFilter = 'all' | 'available' | 'hidden' | 'reserved' | 'finalized';
 type RequestStatusFilter = 'pending' | 'accepted' | 'finalized';
 
@@ -60,6 +60,11 @@ export class DonorPage {
   readonly history = signal<DonorHistorySnapshot | null>(null);
   readonly historyLoading = signal(false);
   readonly historyError = signal('');
+  readonly volunteerApplications = signal<VolunteerApplicant[]>([]);
+  readonly volunteerApplicationsLoading = signal(false);
+  readonly volunteerApplicationsError = signal('');
+  readonly volunteerReviewingId = signal<string | null>(null);
+  readonly volunteerReviewMessage = signal('');
   readonly createOptions = signal<DonorDonationCreateOptions | null>(null);
   readonly createOptionsLoading = signal(false);
   readonly createOptionsError = signal('');
@@ -85,6 +90,7 @@ export class DonorPage {
   readonly pendingRequestCount = computed(() => this.requestsLoaded()
     ? this.requests().filter((request) => request.status === 'pending').length
     : this.dashboard()?.newRequests ?? 0);
+  readonly pendingVolunteerCount = computed(() => this.volunteerApplications().filter((application) => application.status === 'pending').length);
   readonly visibleRequests = computed(() => this.requests().filter((request) => {
     const filter = this.requestStatusFilter();
     if (filter === 'pending') return request.status === 'pending';
@@ -123,6 +129,7 @@ export class DonorPage {
     if (section === 'donations') this.loadDonations();
     if (section === 'requests') this.loadRequests();
     if (section === 'history') this.loadHistory();
+    if (section === 'volunteers') this.loadVolunteerApplications();
     if (section === 'create' || section === 'edit') {
       this.donationFormError.set('');
       this.donationCreateMessage.set('');
@@ -133,6 +140,29 @@ export class DonorPage {
   openPersonalAidRequests(): void {
     this.menuOpen.set(false);
     void this.router.navigateByUrl('/app/aid-requests');
+  }
+
+  loadVolunteerApplications(): void {
+    this.volunteerApplicationsLoading.set(true);
+    this.volunteerApplicationsError.set('');
+    this.auth.loadOrganizationVolunteerApplications().subscribe({
+      next: (items) => { this.volunteerApplications.set(items); this.volunteerApplicationsLoading.set(false); },
+      error: (error: Error) => { this.volunteerApplicationsError.set(error.message || 'No se pudieron cargar las solicitudes de voluntariado.'); this.volunteerApplicationsLoading.set(false); },
+    });
+  }
+
+  reviewVolunteer(application: VolunteerApplicant, status: 'approved' | 'rejected'): void {
+    if (this.volunteerReviewingId()) return;
+    this.volunteerReviewingId.set(application.id);
+    this.volunteerReviewMessage.set('');
+    this.auth.reviewVolunteerOrganizationApplication(application.id, status).subscribe({
+      next: () => {
+        this.volunteerReviewingId.set(null);
+        this.volunteerReviewMessage.set(status === 'approved' ? `Solicitud de ${application.volunteerName} aceptada.` : 'Solicitud rechazada.');
+        this.loadVolunteerApplications();
+      },
+      error: (error: Error) => { this.volunteerReviewingId.set(null); this.volunteerApplicationsError.set(error.message || 'No se pudo responder a la solicitud.'); },
+    });
   }
 
   loadDashboard(): void {
