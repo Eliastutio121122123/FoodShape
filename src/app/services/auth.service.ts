@@ -396,6 +396,13 @@ export class AuthService {
     })());
   }
 
+  requestPasswordReset(email: string, redirectTo: string): Observable<void> {
+    return from((async () => {
+      const { error } = await this.supabase.auth.resetPasswordForEmail(email.trim().toLowerCase(), { redirectTo });
+      if (error) throw error;
+    })());
+  }
+
   loginWithGoogle(emailHint?: string): Promise<void> {
     const loginHint = emailHint?.trim().toLowerCase();
     return this.supabase.auth.signInWithOAuth({ provider: 'google', options: {

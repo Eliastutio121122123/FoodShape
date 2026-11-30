@@ -15,6 +15,10 @@ export const routes: Routes = [
     loadComponent: () => import('./pages/auth/auth.page').then((m) => m.AuthPage),
   },
   {
+    path: 'reset-password',
+    loadComponent: () => import('./pages/auth/auth.page').then((m) => m.AuthPage),
+  },
+  {
     path: 'app/beneficiary',
     canActivate: [roleGuard],
     data: { role: 'beneficiary' },

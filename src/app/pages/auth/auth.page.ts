@@ -39,6 +39,13 @@ export class AuthPage {
   readonly organizationCategories = signal<import('../../services/auth.service').OrganizationCategory[]>([]);
   readonly catalogError = signal('');
   readonly showPassword = signal(false);
+  readonly authView = signal<'login' | 'forgot' | 'reset'>('login');
+  readonly recoveryLoading = signal(false);
+  readonly recoveryMessage = signal('');
+  readonly recoveryError = signal('');
+  readonly newPassword = signal('');
+  readonly confirmNewPassword = signal('');
+  readonly passwordUpdated = signal(false);
   private handlingAuthCallback = false;
 
   togglePasswordVisibility(): void {
@@ -96,6 +103,7 @@ export class AuthPage {
   }
 
   ngOnInit(): void {
+    if (this.router.url.startsWith('/reset-password')) this.authView.set('reset');
     this.handleAuthCallback();
     this.auth.loadOrganizationCategories().subscribe({ next: (items) => this.organizationCategories.set(items), error: (error: Error) => this.catalogError.set(error.message || 'No se pudieron cargar los tipos de organizacion.') });
   }
@@ -130,6 +138,74 @@ export class AuthPage {
     });
   }
 
+  showPasswordRecovery(): void {
+    this.authView.set('forgot');
+    this.recoveryMessage.set('');
+    this.recoveryError.set('');
+  }
+
+  backToLogin(): void {
+    this.authView.set('login');
+    this.recoveryMessage.set('');
+    this.recoveryError.set('');
+    if (this.router.url.startsWith('/reset-password')) void this.router.navigateByUrl('/login');
+  }
+
+  sendPasswordRecovery(): void {
+    const email = this.loginForm.controls.email;
+    email.markAsTouched();
+    this.recoveryMessage.set('');
+    this.recoveryError.set('');
+    if (email.invalid) {
+      this.recoveryError.set('Escribe un correo electrónico válido para enviarte el enlace.');
+      return;
+    }
+    this.recoveryLoading.set(true);
+    this.auth.requestPasswordReset(email.value, `${window.location.origin}/reset-password`).subscribe({
+      next: () => {
+        this.recoveryLoading.set(false);
+        this.recoveryMessage.set('Si existe una cuenta con ese correo, recibirás un enlace para crear una contraseña nueva. Revisa también la carpeta de spam.');
+      },
+      error: (error: Error) => {
+        this.recoveryLoading.set(false);
+        this.recoveryError.set(error.message || 'No pudimos enviar el enlace. Espera un momento e inténtalo de nuevo.');
+      },
+    });
+  }
+
+  updatePasswordFromRecovery(): void {
+    this.recoveryError.set('');
+    this.recoveryMessage.set('');
+    if (this.newPassword().length < 8) {
+      this.recoveryError.set('La contraseña nueva debe tener al menos 8 caracteres.');
+      return;
+    }
+    if (this.newPassword() !== this.confirmNewPassword()) {
+      this.recoveryError.set('Las contraseñas no coinciden.');
+      return;
+    }
+    this.recoveryLoading.set(true);
+    this.auth.updatePassword(this.newPassword()).subscribe({
+      next: () => {
+        this.recoveryLoading.set(false);
+        this.passwordUpdated.set(true);
+        this.auth.signOut().finally(() => {
+          this.authView.set('login');
+          void this.router.navigateByUrl('/login');
+        });
+      },
+      error: (error: Error) => {
+        this.recoveryLoading.set(false);
+        this.recoveryError.set(/session|auth session|jwt/i.test(error.message)
+          ? 'Este enlace ya venció o ya fue utilizado. Solicita uno nuevo desde el inicio de sesión.'
+          : error.message || 'No se pudo actualizar la contraseña. Solicita un enlace nuevo e inténtalo otra vez.');
+      },
+    });
+  }
+
+  setNewPassword(event: Event): void { this.newPassword.set((event.target as HTMLInputElement).value); }
+  setConfirmNewPassword(event: Event): void { this.confirmNewPassword.set((event.target as HTMLInputElement).value); }
+
   loginWithGoogle(): void {
     if (this.googleLoading()) return;
     this.googleError.set('');
@@ -146,6 +222,11 @@ export class AuthPage {
   private handleAuthCallback(): void {
     const search = new URLSearchParams(window.location.search);
     const hash = new URLSearchParams(window.location.hash.slice(1));
+    if (this.router.url.startsWith('/reset-password') || search.get('type') === 'recovery' || hash.get('type') === 'recovery') {
+      this.authView.set('reset');
+      this.googleLoading.set(false);
+      return;
+    }
     const providerError = search.get('error_description') ?? hash.get('error_description');
     const callbackPresent = hash.has('access_token') || search.has('code');
     if (providerError) {

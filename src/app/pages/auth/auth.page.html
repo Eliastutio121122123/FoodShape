@@ -1,7 +1,23 @@
 <main class="auth-shell">
   <a class="brand" routerLink="/" aria-label="FoodShare"><img class="brand-logo" src="assets/foodshare-logo.png" alt="FoodShare" /></a>
   <section class="auth-card">
-    @if (isRegister() && !selectedRole()) {
+    @if (!isRegister() && authView() === 'forgot') {
+      <button type="button" class="back" (click)="backToLogin()">← Volver al inicio de sesión</button><span class="eyebrow">Recuperar acceso</span><h1>Volvamos a tu cuenta.</h1><p>Escribe el correo con el que te registraste y te enviaremos un enlace para crear una contraseña nueva.</p>
+      <form [formGroup]="loginForm" (ngSubmit)="sendPasswordRecovery()" novalidate>
+        @if (recoveryMessage()) { <p class="success-message" role="status">{{ recoveryMessage() }}</p> }
+        @if (recoveryError()) { <p class="field-error login-error" role="alert">{{ recoveryError() }}</p> }
+        <label>Correo electrónico<input formControlName="email" [class.invalid]="isInvalid('email', 'login')" type="email" autocomplete="email" placeholder="nombre@correo.com" />@if (isInvalid('email', 'login')) { <small class="field-error">Indica un correo válido.</small> }</label>
+        <button class="primary" type="submit" [disabled]="recoveryLoading()">{{ recoveryLoading() ? 'Enviando enlace…' : 'Enviar enlace de recuperación' }}</button>
+      </form>
+    } @else if (!isRegister() && authView() === 'reset') {
+      <button type="button" class="back" (click)="backToLogin()">← Volver al inicio de sesión</button><span class="eyebrow">Nueva contraseña</span><h1>Ya casi estás de vuelta.</h1><p>Crea una contraseña segura de al menos 8 caracteres para tu cuenta de FoodShare.</p>
+      <form (ngSubmit)="updatePasswordFromRecovery()" novalidate>
+        @if (recoveryError()) { <p class="field-error login-error" role="alert">{{ recoveryError() }}</p> }
+        <label>Contraseña nueva<input type="password" autocomplete="new-password" minlength="8" [value]="newPassword()" (input)="setNewPassword($event)" placeholder="Mínimo 8 caracteres" /></label>
+        <label>Confirma la contraseña<input type="password" autocomplete="new-password" [value]="confirmNewPassword()" (input)="setConfirmNewPassword($event)" placeholder="Escríbela de nuevo" /></label>
+        <button class="primary" type="submit" [disabled]="recoveryLoading()">{{ recoveryLoading() ? 'Guardando…' : 'Guardar contraseña nueva' }}</button>
+      </form>
+    } @else if (isRegister() && !selectedRole()) {
       <span class="eyebrow">Crear cuenta</span><h1>¿Cómo quieres ayudar?</h1><p>Elige el perfil que representa tu participación en FoodShare.</p>
       <div class="role-options">
         <button type="button" (click)="selectRole('donor')"><b class="donor-icon">▣</b><span><strong>Organización donante</strong><small>Restaurante, supermercado, hotel o negocio con alimentos disponibles.</small></span><i>›</i></button>
@@ -111,6 +127,7 @@
     } @else {
       <span class="eyebrow">Bienvenido de vuelta</span><h1>Sigamos compartiendo.</h1><p>Accede con tu cuenta para abrir el panel correspondiente.</p>
       <form [formGroup]="loginForm" (ngSubmit)="submitLogin()" novalidate>
+        @if (passwordUpdated()) { <p class="success-message" role="status">Tu contraseña se actualizó. Ya puedes iniciar sesión con ella.</p> }
         @if (loginError()) { <p class="field-error login-error" role="alert">{{ loginError() }}</p> }
         <label>Correo electrónico<input formControlName="email" [class.invalid]="isInvalid('email', 'login')" type="email" placeholder="nombre@gmail.com" />@if (isInvalid('email', 'login')) { <small class="field-error">Indica un correo válido.</small> }</label>
         <label>Contraseña<div class="password-input-wrap">
@@ -129,6 +146,7 @@
             }
           </button>
         </div>@if (isInvalid('password', 'login')) { <small class="field-error">La contraseña debe tener al menos 8 caracteres.</small> }</label>
+        <button type="button" class="forgot" (click)="showPasswordRecovery()">¿Olvidaste tu contraseña?</button>
         <button class="primary" type="submit">Iniciar sesión</button>
         <div class="divider"><span>o continúa con</span></div>
         <button type="button" class="google-button" (click)="loginWithGoogle()" [disabled]="googleLoading()" [attr.aria-busy]="googleLoading()">

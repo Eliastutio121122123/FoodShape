@@ -19,7 +19,7 @@ port = 54323
 [auth]
 enabled = true
 site_url = "http://localhost:8100"
-additional_redirect_urls = ["http://localhost:8100/login", "http://127.0.0.1:8100/login"]
+additional_redirect_urls = ["http://localhost:8100/login", "http://127.0.0.1:8100/login", "http://localhost:8100/reset-password", "http://127.0.0.1:8100/reset-password", "https://foodshare.com/reset-password", "https://www.foodshare.com/reset-password"]
 enable_signup = true
 
 [functions.send-notification-email]
