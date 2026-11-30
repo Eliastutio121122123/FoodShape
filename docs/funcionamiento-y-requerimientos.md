@@ -19,7 +19,7 @@
 - Las organizaciones solo pueden asignar voluntarios aceptados, activos y disponibles. Cada cambio de etapa se valida en una función RPC; el cliente ya no tiene permiso para modificar directamente las filas de `deliveries`.
 - Se envían correos al voluntario al asignarle, cambiarle, liberarle o cancelarle una entrega, y a las organizaciones cuando avanza el recorrido. Usa la cola y función de correo existentes; los avisos quedan en cola si la configuración SMTP/Vault aún no está habilitada.
 - La interfaz muestra entregas activas, las que esperan confirmación de recepción y el historial confirmado. No se añade GPS en vivo ni comprobante fotográfico porque el modelo actual no almacena evidencia para esta tarea.
-- La lógica nueva está en `supabase/migrations/20261130110000_volunteer_delivery_workflow.sql`, después de `20261130100000_assign_deliveries_to_volunteers.sql`. **Pendiente:** aplicar ambas en orden y revisar el historial de migraciones del proyecto remoto antes de desplegarlas; no se confirmó la ejecución en Supabase.
+- La lógica nueva está en `supabase/migrations/20261130110000_volunteer_delivery_workflow.sql`, después de `20261130100000_assign_deliveries_to_volunteers.sql`. La migración `20261130120000_repair_legacy_volunteer_assignments.sql` repara asignaciones anteriores que no guardaron la organización responsable. **Pendiente:** aplicar las migraciones en orden y revisar el historial remoto antes de desplegarlas; no se confirmó su ejecución en Supabase.
 
 ## Actualización: ofertas ya solicitadas
 
