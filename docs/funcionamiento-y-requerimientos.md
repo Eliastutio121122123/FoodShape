@@ -19,7 +19,7 @@
 - Las organizaciones solo pueden asignar voluntarios aceptados, activos y disponibles. Cada cambio de etapa se valida en una función RPC; el cliente ya no tiene permiso para modificar directamente las filas de `deliveries`.
 - Se envían correos al voluntario al asignarle, cambiarle, liberarle o cancelarle una entrega, y a las organizaciones cuando avanza el recorrido. Usa la cola y función de correo existentes; las notificaciones están operativas según la confirmación del usuario.
 - La interfaz muestra entregas activas, las que esperan confirmación de recepción y el historial confirmado. No se añade GPS en vivo ni comprobante fotográfico porque el modelo actual no almacena evidencia para esta tarea.
-- La lógica nueva está en `supabase/migrations/20261130110000_volunteer_delivery_workflow.sql`, después de `20261130100000_assign_deliveries_to_volunteers.sql`. `20261130120000_repair_legacy_volunteer_assignments.sql` repara asignaciones anteriores que no guardaron la organización responsable. **Estado operativo confirmado por el usuario (30 nov 2026):** las migraciones ya fueron aplicadas en Supabase. Falta confirmar en la interfaz que la asignación de Nashly aparezca en su panel de voluntariado.
+- La lógica nueva está en `supabase/migrations/20261130110000_volunteer_delivery_workflow.sql`, después de `20261130100000_assign_deliveries_to_volunteers.sql`. `20261130120000_repair_legacy_volunteer_assignments.sql` repara asignaciones anteriores que no guardaron la organización responsable. **Estado operativo confirmado por el usuario (30 nov 2026):** las migraciones ya están aplicadas y el ciclo de asignación, recogida, entrega y confirmación funciona correctamente.
 
 ## Actualización: ofertas ya solicitadas
 
@@ -72,7 +72,7 @@ Esta sección reúne las funciones incorporadas recientemente y reemplaza las de
 
 - No hay GPS ni seguimiento de ubicación en vivo. Un enlace de mapas, cuando puede construirse, muestra una ruta estimada.
 - No hay coordenadas registradas para todas las organizaciones; sin ellas se usan direcciones disponibles y no se calculan distancias ficticias.
-- La asignación y el seguimiento de voluntarios ya están conectados al flujo persistente de entregas. La aplicación de sus migraciones está confirmada; falta comprobar que las asignaciones existentes aparezcan correctamente en el panel del voluntario.
+- La asignación y el seguimiento de voluntarios están conectados al flujo persistente de entregas; el usuario confirmó que el ciclo completo funciona correctamente.
 - La cancelación de solicitudes por parte del beneficiario no está implementada en el mercado conectado.
 - Las migraciones de notificaciones por correo y asignación de voluntarios mencionadas en este documento fueron aplicadas en el entorno Supabase del usuario. No se infiere el estado remoto de otras migraciones sin confirmación.
 
@@ -278,10 +278,10 @@ Estados usados:
     
 | # | Requerimiento | Estado | SituaciÃ³n actual |
 |---|---|---|---|
-| 17 | AsignaciÃ³n de voluntarios | Parcial | Donantes y beneficiarias pueden asignar una entrega persistente a un voluntario aprobado y disponible. Las migraciones están aplicadas; queda comprobar que las asignaciones existentes se muestren en el panel de voluntariado. |
-| 18 | Fechas y horarios de recogida y entrega | Parcial | Se muestran horarios persistidos y rutas estimadas. Las etapas operativas de recogida y entrega se actualizan desde el panel de voluntariado; no hay GPS en vivo. |
-| 19 | GestiÃ³n de recogida y entrega | Parcial | La entrega avanza por estados validados en Supabase y la organización beneficiaria confirma la recepción mediante RPC segura. Falta verificar el flujo completo con asignación real en el entorno del usuario. |
-| 22 | Registro y consulta de entregas realizadas | Parcial | Donante, beneficiaria y voluntario consultan los datos persistidos según su rol. El historial del voluntario registra entregas cuya recepción fue confirmada por la beneficiaria. |
+| 17 | AsignaciÃ³n de voluntarios | Implementado | Donantes y beneficiarias asignan entregas persistentes a voluntarios aprobados y disponibles. El usuario confirmó que la asignación aparece y el ciclo funciona correctamente. |
+| 18 | Fechas y horarios de recogida y entrega | Implementado | Se muestran los horarios persistidos y rutas estimadas. Las etapas operativas de recogida y entrega se actualizan desde el panel de voluntariado; no hay GPS en vivo. |
+| 19 | GestiÃ³n de recogida y entrega | Implementado | La entrega avanza por estados validados en Supabase y la organización beneficiaria confirma la recepción mediante RPC segura. El usuario confirmó el ciclo completo. |
+| 22 | Registro y consulta de entregas realizadas | Implementado | Donante, beneficiaria y voluntario consultan las entregas persistidas según su rol. El historial del voluntario registra entregas cuya recepción fue confirmada por la beneficiaria. |
 
 ### 3.6 Notificaciones, historial e incidencias
 
@@ -338,13 +338,12 @@ Los paneles dedicados de donantes, beneficiarias y voluntarios usan `AuthService
 
 ## 7. Proximos pasos recomendados
 
-1. **Verificar la asignación de Nashly:** después de aplicar `20261130120000_repair_legacy_volunteer_assignments.sql`, recargar el panel de voluntariado y confirmar que aparece la entrega asignada y se pueden avanzar sus estados.
-2. **Completar la revisión por roles:** recorrer registro, acceso, solicitudes, cancelaciones permitidas, asignación y recepción con cuentas de donante, beneficiaria, voluntario y administración.
-3. **Completar el perfil institucional y voluntario:** permitir editar los datos correspondientes con validación y permisos RLS.
-4. **Revisar el estado remoto de las demás migraciones** que no están marcadas como aplicadas en las secciones de este documento.
-5. **Completar incidencias y reputación:** las tablas existen, pero faltan flujos de usuario para registrar, gestionar y consultar estos datos.
-6. **Mejorar el mapa:** facilitar que las organizaciones corrijan sus coordenadas y completar ubicaciones que aún no tengan precisión de dirección.
-7. **Preparar el despliegue:** verificar permisos RLS por rol, configuración segura de secretos y funcionamiento en móviles y escritorio.
+1. **Completar la revisión por roles:** recorrer registro, acceso, solicitudes, cancelaciones permitidas, asignación y recepción con cuentas de donante, beneficiaria, voluntario y administración.
+2. **Completar el perfil institucional y voluntario:** permitir editar los datos correspondientes con validación y permisos RLS.
+3. **Revisar el estado remoto de las demás migraciones** que no están marcadas como aplicadas en las secciones de este documento.
+4. **Completar incidencias y reputación:** las tablas existen, pero faltan flujos de usuario para registrar, gestionar y consultar estos datos.
+5. **Mejorar el mapa:** facilitar que las organizaciones corrijan sus coordenadas y completar ubicaciones que aún no tengan precisión de dirección.
+6. **Preparar el despliegue:** verificar permisos RLS por rol, configuración segura de secretos y funcionamiento en móviles y escritorio.
 
 ## 8. Reglas para futuros cambios
 
