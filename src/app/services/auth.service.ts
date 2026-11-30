@@ -1947,18 +1947,20 @@ export class AuthService {
           beneficiaryCity: (d['beneficiary_city'] as string) ?? '',
         };
       };
-      const deliveries = (rawDeliveries ?? []).map((delivery) => mapDelivery(delivery as Record<string, unknown>));
-      const completedDeliveries = deliveries.filter((delivery) =>
+      const deliveries: VolunteerDeliveryItem[] = (rawDeliveries ?? []).map(
+        (delivery: Record<string, unknown>) => mapDelivery(delivery),
+      );
+      const completedDeliveries = deliveries.filter((delivery: VolunteerDeliveryItem) =>
         delivery.status === 'delivered' && delivery.receivedConfirmedAt !== null,
       );
       const startOfMonth = new Date(new Date().getFullYear(), new Date().getMonth(), 1).getTime();
       return {
         volunteerStatus: volunteerProfile?.status ?? 'available',
-        activeDeliveries: deliveries.filter((delivery) =>
-          delivery.status !== 'cancelled' && !completedDeliveries.some((completed) => completed.id === delivery.id),
+        activeDeliveries: deliveries.filter((delivery: VolunteerDeliveryItem) =>
+          delivery.status !== 'cancelled' && !completedDeliveries.some((completed: VolunteerDeliveryItem) => completed.id === delivery.id),
         ),
         completedDeliveries,
-        completedThisMonth: completedDeliveries.filter((delivery) =>
+        completedThisMonth: completedDeliveries.filter((delivery: VolunteerDeliveryItem) =>
           Date.parse(delivery.receivedConfirmedAt ?? '') >= startOfMonth,
         ).length,
         totalCompleted: completedDeliveries.length,
