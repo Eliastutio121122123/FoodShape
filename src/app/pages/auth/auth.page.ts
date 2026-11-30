@@ -134,7 +134,7 @@ export class AuthPage {
     if (this.googleLoading()) return;
     this.googleError.set('');
     this.googleLoading.set(true);
-    void this.auth.loginWithGoogle().catch((error: Error) => {
+    void this.auth.loginWithGoogle(this.loginForm.controls.email.value).catch((error: Error) => {
       this.googleLoading.set(false);
       const message = error.message || '';
       this.googleError.set(/provider.*not enabled|unsupported provider/i.test(message)

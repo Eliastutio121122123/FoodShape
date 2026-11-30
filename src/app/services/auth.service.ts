@@ -396,8 +396,12 @@ export class AuthService {
     })());
   }
 
-  loginWithGoogle(): Promise<void> {
-    return this.supabase.auth.signInWithOAuth({ provider: 'google', options: { redirectTo: `${window.location.origin}/login` } }).then(({ error }) => {
+  loginWithGoogle(emailHint?: string): Promise<void> {
+    const loginHint = emailHint?.trim().toLowerCase();
+    return this.supabase.auth.signInWithOAuth({ provider: 'google', options: {
+      redirectTo: `${window.location.origin}/login`,
+      queryParams: { prompt: 'select_account', ...(loginHint ? { login_hint: loginHint } : {}) },
+    } }).then(({ error }) => {
       if (error) throw error;
     });
   }
