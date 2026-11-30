@@ -1,4 +1,5 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
+import nodemailer from 'npm:nodemailer@^9';
 
 type OutboxRow = {
   id: string;
@@ -53,10 +54,10 @@ Deno.serve(async (request) => {
   if (request.method !== 'POST') return new Response('Method not allowed', { status: 405 });
   const supabaseUrl = Deno.env.get('SUPABASE_URL');
   const serviceKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY');
-  const resendKey = Deno.env.get('RESEND_API_KEY');
-  const from = Deno.env.get('FOODSHARE_FROM_EMAIL');
+  const smtpUser = Deno.env.get('GMAIL_SMTP_USER');
+  const smtpPassword = Deno.env.get('GMAIL_SMTP_APP_PASSWORD');
   const siteUrl = Deno.env.get('FOODSHARE_SITE_URL');
-  if (!supabaseUrl || !serviceKey || !resendKey || !from || !siteUrl) return Response.json({ error: 'Missing server email configuration' }, { status: 500 });
+  if (!supabaseUrl || !serviceKey || !smtpUser || !smtpPassword || !siteUrl) return Response.json({ error: 'Missing server email configuration' }, { status: 500 });
 
   let outboxId: string;
   let issuedAt: number;
@@ -83,17 +84,23 @@ Deno.serve(async (request) => {
   try {
     const { data: profile, error: profileError } = await supabase.from('profiles').select('email, full_name').eq('id', item.recipient_user_id).maybeSingle();
     if (profileError || !profile?.email) throw new Error('No hay un correo de destino asociado a la cuenta.');
-    let response: Response | null = null;
-    for (let attempt = 0; attempt < 3; attempt++) {
-      response = await fetch('https://api.resend.com/emails', {
-        method: 'POST',
-        headers: { Authorization: `Bearer ${resendKey}`, 'Content-Type': 'application/json', 'Idempotency-Key': `foodshare-${item.id}` },
-        body: JSON.stringify({ from, to: [profile.email], subject: item.title, html: renderEmail(item, profile.full_name, siteUrl) }),
+    const transport = nodemailer.createTransport({
+      host: 'smtp.gmail.com',
+      port: 465,
+      secure: true,
+      auth: { user: smtpUser, pass: smtpPassword.replace(/\s+/g, '') },
+    });
+    try {
+      await transport.sendMail({
+        from: { name: 'FoodShare', address: smtpUser },
+        to: profile.email,
+        subject: item.title,
+        html: renderEmail(item, profile.full_name, siteUrl),
+        messageId: `<foodshare-${item.id}@${smtpUser.split('@')[1] ?? 'gmail.com'}>`,
       });
-      if (response.ok || response.status < 500) break;
-      if (attempt < 2) await new Promise((resolve) => setTimeout(resolve, 500 * (attempt + 1)));
+    } finally {
+      transport.close();
     }
-    if (!response?.ok) throw new Error(`Proveedor de correo respondió ${response?.status ?? 'sin respuesta'}: ${(await response?.text() ?? '').slice(0, 500)}`);
     const { error: updateError } = await supabase.from('email_notification_outbox').update({ status: 'sent', sent_at: new Date().toISOString(), error_message: null }).eq('id', item.id);
     if (updateError) throw updateError;
     return Response.json({ ok: true, status: 'sent' });

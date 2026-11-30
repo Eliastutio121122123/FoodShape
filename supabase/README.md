@@ -61,13 +61,14 @@ Antes de desplegar la función de fotos, aplica `migrations/20261104000000_foods
 La migración `migrations/20261104120000_confirm_organization_email_on_approval.sql` vincula aprobación y acceso: al pasar una organización a `approved`, un trigger activa el perfil de su propietario y confirma su correo Auth. También repara ambas condiciones en las cuentas de organizaciones ya aprobadas cuando se ejecuta la migración. Aplica esta migración al proyecto remoto para habilitar a las instituciones ya aprobadas; no requiere una llave `service_role` en el cliente. Los voluntarios siguen teniendo que confirmar su correo. Un HTTP 200 de Auth seguido por un fallo HTTP 520 en `/rest/v1/profiles` indica un problema posterior, en la API de datos.
 # Correos transaccionales de FoodShare
 
-La migración `20261129130000_transactional_email_notifications.sql` conecta eventos de la base de datos con la función `send-notification-email`. Los correos se envían mediante Resend a la dirección guardada en el perfil; Gmail es uno de los proveedores receptores y no se conecta ni se autentica la cuenta Gmail del usuario.
+La migración `20261129130000_transactional_email_notifications.sql` conecta eventos de la base de datos con la función `send-notification-email`. La función entrega correos personalizados a la dirección guardada en el perfil usando SMTP de Gmail con una contraseña de aplicación; el envío ocurre en Supabase, nunca desde Angular.
 
 ## Activación en un proyecto Supabase
 
-1. Verifica un dominio remitente en Resend. Usa un correo bajo ese dominio como `FOODSHARE_FROM_EMAIL`.
-2. Despliega `send-notification-email` y configura sus secretos desde el panel Supabase o Supabase CLI: `RESEND_API_KEY`, `EMAIL_WEBHOOK_SECRET`, `FOODSHARE_FROM_EMAIL` y `FOODSHARE_SITE_URL`. `SUPABASE_URL` y `SUPABASE_SERVICE_ROLE_KEY` deben estar disponibles para la función como secretos del proyecto. Nunca añadas estos valores al código, Angular, Git ni a este documento.
-3. En el SQL Editor de Supabase, crea dos secretos Vault. Sustituye los textos entre `<...>` en el panel antes de ejecutar; usa el mismo valor seguro para `EMAIL_WEBHOOK_SECRET` y para `foodshare_email_hook_secret`:
+1. En la cuenta Gmail remitente, activa la verificación en dos pasos y crea una contraseña de aplicación. Google solo permite crearla cuando la verificación en dos pasos está activa; usa la contraseña de aplicación, nunca la contraseña normal de Gmail.
+2. Despliega `send-notification-email` y configura en Supabase → Edge Functions → Secrets: `GMAIL_SMTP_USER` (correo Gmail completo), `GMAIL_SMTP_APP_PASSWORD` (contraseña de aplicación), `EMAIL_WEBHOOK_SECRET` y `FOODSHARE_SITE_URL`. `SUPABASE_URL` y `SUPABASE_SERVICE_ROLE_KEY` deben estar disponibles para la función como secretos del proyecto. El remitente se establece como `FoodShare <GMAIL_SMTP_USER>`; no requiere dominio propio verificado en Resend.
+3. La función conecta con `smtp.gmail.com` usando TLS implícito en el puerto `465`. No configures el puerto `587`: Supabase bloquea conexiones salientes a ese puerto. No añadas credenciales al código, Angular, archivos `.env` versionados ni GitHub.
+4. En el SQL Editor de Supabase, crea dos secretos Vault. Sustituye los textos entre `<...>` en el panel antes de ejecutar; usa el mismo valor seguro para `EMAIL_WEBHOOK_SECRET` y para `foodshare_email_hook_secret`:
 
 ```sql
 select vault.create_secret(
@@ -81,7 +82,7 @@ select vault.create_secret(
 );
 ```
 
-4. Aplica la migración nueva con el flujo normal del proyecto (`supabase db push` o SQL Editor). Al hacerlo después de configurar los secretos, los triggers pueden enviar los nuevos eventos al Edge Function.
-5. Genera una solicitud o aprobación de prueba en un entorno de prueba y revisa el estado de la fila en `public.email_notification_outbox`. Los registros `failed` incluyen el error devuelto por el proveedor. No uses datos personales reales para pruebas de correo.
+5. Aplica la migración nueva con el flujo normal del proyecto (`supabase db push` o SQL Editor). Al hacerlo después de configurar los secretos, los triggers pueden enviar los nuevos eventos al Edge Function.
+6. Genera una solicitud o aprobación de prueba en un entorno de prueba y revisa el estado de la fila en `public.email_notification_outbox`. Los registros `failed` incluyen el error devuelto por el servidor SMTP. No uses datos personales reales para pruebas de correo.
 
-La función valida una firma HMAC de un solo evento con vigencia limitada, lee el destinatario de `profiles`, escapa el contenido insertado en HTML y usa una clave de idempotencia al llamar al proveedor. El cuerpo de mensajes del chat no se incluye en el correo. El SMTP/plantillas de autenticación de Supabase son una configuración separada.
+La función valida una firma HMAC de un solo evento con vigencia limitada, lee el destinatario de `profiles`, escapa el contenido insertado en HTML y no incluye el cuerpo de mensajes del chat. El envío transaccional y el SMTP/plantillas de autenticación de Supabase son configuraciones separadas: si también quieres que Supabase Auth use Gmail para confirmaciones y recuperación, configura `smtp.gmail.com`, puerto `465`, el mismo usuario y contraseña de aplicación en Authentication → SMTP Settings. Gmail puede aplicar límites de envío y controles antiabuso; esta configuración sirve para un volumen pequeño o pruebas, no sustituye un proveedor transaccional dedicado para un envío elevado. La contraseña de aplicación se revoca desde la cuenta de Google si deja de utilizarse.
