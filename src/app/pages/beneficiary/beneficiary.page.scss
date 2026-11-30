@@ -8,3 +8,32 @@
 .food-art{overflow:hidden}.food-art>img{width:100%;height:100%;object-fit:cover;display:block}.detail-image{display:block;width:100%;max-height:340px;object-fit:contain;border-radius:11px;background:#f4f7f2}
 .cancel-request{grid-column:1/-1;justify-self:end;padding:7px 10px;border:1px solid #ecd8d3;border-radius:8px;background:#fff;color:#a64b3f;font-size:10px;font-weight:700;cursor:pointer}.cancel-request:disabled{opacity:.6;cursor:wait}
 .delivery-assignment{display:grid;gap:5px;max-width:360px;margin:9px 0;color:#405a47;font-size:11px;font-weight:700}.delivery-assignment select{width:100%;min-width:0;padding:9px;border:1px solid #dce5d9;border-radius:7px;background:#fff;color:#354d3c;font:inherit;font-size:11px}.delivery-assignment-current{margin:7px 0;color:#28764a;font-size:11px;font-weight:700}
+
+/* Small browser windows and phones should use the compact navigation even
+   when browser zoom changes the CSS viewport width. */
+@media (max-width: 900px), (max-device-width: 900px) {
+  .app-header{height:62px;padding:0 16px}
+  .brand{font-size:19px}
+  .header-actions{gap:9px}
+  .profile-link>span:last-child{display:none}
+  .beneficiary-layout{display:block;min-height:calc(100dvh - 62px)}
+  .sidebar{display:none!important}
+  .page-content{width:100%;min-width:0;min-height:calc(100dvh - 62px);padding:17px 15px 90px}
+  .mobile-profile{margin-left:auto;width:30px;height:30px;display:grid;place-items:center;border-radius:50%;background:#e5f2df;color:#217548;text-decoration:none;font-weight:700}
+  .stats-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:12px 0}
+  .content-grid{grid-template-columns:minmax(0,1fr);gap:12px}
+  .donation-grid{grid-template-columns:repeat(auto-fill,minmax(min(100%,280px),350px))}
+  .mobile-nav{position:fixed;z-index:8;right:0;bottom:0;left:0;padding:8px 10px max(8px,env(safe-area-inset-bottom));display:flex;justify-content:space-around;border-top:1px solid #e5ebe3;background:#fff}
+  .mobile-nav button{min-width:0;flex:1;padding:4px;border:0;border-radius:8px;background:transparent;color:#718076;display:grid;justify-items:center;gap:3px}
+  .mobile-nav button>span{font-size:18px}
+  .mobile-nav button small{font-size:9px}
+  .mobile-nav button.active{background:#e8f3e4;color:#1d6840;font-weight:700}
+}
+@media (max-width: 520px), (max-device-width: 520px) {
+  .stats-grid{grid-template-columns:minmax(0,1fr)}
+  .welcome-banner{padding:19px 16px}
+  .welcome-banner h1{font-size:21px}
+  .page-content{padding-right:13px;padding-left:13px}
+  .mobile-nav{padding-right:5px;padding-left:5px}
+  .mobile-nav button small{font-size:8px}
+}
