@@ -142,6 +142,7 @@ export interface DonorRequestInboxItem {
   deliveryStatus: string | null;
   deliveredAt: string | null;
   deliveryId: string | null;
+  volunteerId: string | null;
   receivedConfirmedAt: string | null;
   receivedConfirmedBy: string | null;
   beneficiaryId: string;
@@ -201,6 +202,7 @@ export interface BeneficiaryRequest {
   deliveryStatus: string | null;
   deliveredAt: string | null;
   deliveryId: string | null;
+  volunteerId: string | null;
   receivedConfirmedAt: string | null;
   receivedConfirmedBy: string | null;
   pickupAddress: string | null;
@@ -246,6 +248,13 @@ export interface VolunteerApplicant {
   status: 'pending' | 'approved' | 'rejected';
   message: string;
   createdAt: string;
+}
+export interface VolunteerOrganizationMember {
+  volunteerId: string;
+  volunteerName: string;
+  availabilityZone: string;
+  transportType: string | null;
+  status: string;
 }
 export interface PersonalAidRequest {
   id: string; personId: string; organizationId: string; donationId: string | null; organizationName: string; organizationType: 'donor' | 'beneficiary';
@@ -816,6 +825,28 @@ export class AuthService {
     })());
   }
 
+  loadOrganizationApprovedVolunteers(): Observable<VolunteerOrganizationMember[]> {
+    return from((async () => {
+      const { data, error } = await this.supabase.rpc('get_organization_approved_volunteers');
+      if (error) throw error;
+      return ((data ?? []) as Record<string, unknown>[]).map((row) => ({
+        volunteerId: String(row['volunteer_id']), volunteerName: String(row['volunteer_name'] ?? 'Voluntario'),
+        availabilityZone: String(row['availability_zone'] ?? ''),
+        transportType: row['transport_type'] ? String(row['transport_type']) : null,
+        status: String(row['volunteer_status'] ?? 'available'),
+      }));
+    })());
+  }
+
+  assignDeliveryToVolunteer(deliveryId: string, volunteerId: string): Observable<void> {
+    return from((async () => {
+      const { error } = await this.supabase.rpc('assign_delivery_to_volunteer', {
+        p_delivery_id: deliveryId, p_volunteer_id: volunteerId,
+      });
+      if (error) throw new Error(error.message || 'No se pudo asignar la entrega.');
+    })());
+  }
+
   private async geocodeOrganizationAddress(address: string, city: string): Promise<{ latitude: number; longitude: number; precision: 'address' | 'city' } | null> {
     const query = [address.trim(), city.trim(), 'República Dominicana'].filter(Boolean).join(', ');
     if (!address.trim() || !city.trim()) return null;
@@ -1127,7 +1158,7 @@ export class AuthService {
       const requestDonationIds = [...new Set(requests.map((request) => request.donation_id))];
       const [deliveryResult, requestDonationsResult] = await Promise.all([
         requestIds.length
-          ? this.supabase.from('deliveries').select('id, request_id, status, delivered_at, received_confirmed_at, received_confirmed_by, created_at').in('request_id', requestIds)
+          ? this.supabase.from('deliveries').select('id, request_id, volunteer_id, status, delivered_at, received_confirmed_at, received_confirmed_by, created_at').in('request_id', requestIds)
           : Promise.resolve({ data: [], error: null }),
         requestDonationIds.length
           ? this.supabase.from('donations').select('id, food_name, quantity, unit, city, pickup_starts_at, pickup_ends_at, food_categories(name)').in('id', requestDonationIds)
@@ -1158,7 +1189,7 @@ export class AuthService {
           donationQuantity: Number(donation?.quantity ?? request.quantity_requested ?? 0), unit: donation?.unit ?? 'unidades', status: request.status,
           requestedAt: request.requested_at, updatedAt: request.updated_at,
           deliveryStatus: delivery?.status ?? null, deliveredAt: delivery?.delivered_at ?? null,
-          deliveryId: delivery?.id ?? null, receivedConfirmedAt: delivery?.received_confirmed_at ?? null,
+          deliveryId: delivery?.id ?? null, volunteerId: delivery?.volunteer_id ?? null, receivedConfirmedAt: delivery?.received_confirmed_at ?? null,
           receivedConfirmedBy: delivery?.received_confirmed_by ?? null,
           pickupAddress: request.status === 'accepted' ? pickupAddressByDonation.get(request.donation_id) ?? null : null,
           pickupCity: donation?.city ?? '', pickupStartsAt: donation?.pickup_starts_at ?? '', pickupEndsAt: donation?.pickup_ends_at ?? '',
@@ -1708,7 +1739,7 @@ export class AuthService {
       const requestIds = requests.map((request) => request.id);
       const [beneficiariesResult, deliveriesResult] = await Promise.all([
         this.supabase.from('organizations').select('id, name, profile_type, city, phone, representative_name, verification_status').in('id', beneficiaryIds),
-        this.supabase.from('deliveries').select('id, request_id, status, delivered_at, received_confirmed_at, received_confirmed_by').in('request_id', requestIds),
+        this.supabase.from('deliveries').select('id, request_id, volunteer_id, status, delivered_at, received_confirmed_at, received_confirmed_by').in('request_id', requestIds),
       ]);
       if (beneficiariesResult.error) throw beneficiariesResult.error;
       if (deliveriesResult.error) throw deliveriesResult.error;
@@ -1735,7 +1766,7 @@ export class AuthService {
           donationQuantity: Number(donation.quantity), donationUnit: donation.unit, donationStatus: donation.status,
           pickupStartsAt: donation.pickup_starts_at, pickupEndsAt: donation.pickup_ends_at, expiresAt: donation.expires_at,
           deliveryStatus: delivery?.status ?? null, deliveredAt: delivery?.delivered_at ?? null,
-          deliveryId: delivery?.id ?? null, receivedConfirmedAt: delivery?.received_confirmed_at ?? null,
+          deliveryId: delivery?.id ?? null, volunteerId: delivery?.volunteer_id ?? null, receivedConfirmedAt: delivery?.received_confirmed_at ?? null,
           receivedConfirmedBy: delivery?.received_confirmed_by ?? null,
           beneficiaryId: request.beneficiary_organization_id,
           beneficiaryName: beneficiary?.name ?? 'Organización beneficiaria',

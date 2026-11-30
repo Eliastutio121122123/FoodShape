@@ -1,6 +1,6 @@
 import { Component, computed, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
-import { AuthService, BeneficiaryDashboardSnapshot, BeneficiaryDonation, BeneficiaryRequest, VolunteerApplicant } from '../../services/auth.service';
+import { AuthService, BeneficiaryDashboardSnapshot, BeneficiaryDonation, BeneficiaryRequest, VolunteerApplicant, VolunteerOrganizationMember } from '../../services/auth.service';
 
 type BeneficiarySection = 'home' | 'search' | 'requests' | 'history' | 'detail' | 'volunteers';
 
@@ -39,6 +39,10 @@ export class BeneficiaryPage {
   readonly volunteerApplicationsError = signal('');
   readonly volunteerReviewingId = signal<string | null>(null);
   readonly volunteerReviewMessage = signal('');
+  readonly approvedVolunteers = signal<VolunteerOrganizationMember[]>([]);
+  readonly assigningDeliveryId = signal<string | null>(null);
+  readonly assignmentError = signal('');
+  readonly assignmentMessage = signal('');
 
   readonly availableDonations = computed(() => this.data()?.donations ?? []);
   readonly donationCategories = computed(() => ['Todas', ...new Set(this.availableDonations().map((donation) => donation.categoryName))]);
@@ -87,7 +91,38 @@ export class BeneficiaryPage {
     this.section.set(section);
     this.selectedDonation.set(null);
     if (section === 'requests' || section === 'history') this.reload();
+    if (section === 'requests') this.loadApprovedVolunteers();
     if (section === 'volunteers') this.loadVolunteerApplications();
+  }
+
+  loadApprovedVolunteers(): void {
+    this.auth.loadOrganizationApprovedVolunteers().subscribe({
+      next: (volunteers) => this.approvedVolunteers.set(volunteers),
+      error: () => this.approvedVolunteers.set([]),
+    });
+  }
+
+  assignRequestDelivery(request: BeneficiaryRequest, event: Event): void {
+    const volunteerId = (event.target as HTMLSelectElement).value;
+    if (!request.deliveryId || !volunteerId || this.assigningDeliveryId()) return;
+    this.assigningDeliveryId.set(request.deliveryId);
+    this.assignmentError.set('');
+    this.assignmentMessage.set('');
+    this.auth.assignDeliveryToVolunteer(request.deliveryId, volunteerId).subscribe({
+      next: () => {
+        this.assigningDeliveryId.set(null);
+        this.assignmentMessage.set('Entrega asignada al voluntario.');
+        this.reload();
+      },
+      error: (reason: Error) => {
+        this.assigningDeliveryId.set(null);
+        this.assignmentError.set(reason.message || 'No se pudo asignar la entrega.');
+      },
+    });
+  }
+
+  assignedVolunteerName(volunteerId: string | null): string | null {
+    return volunteerId ? this.approvedVolunteers().find((volunteer) => volunteer.volunteerId === volunteerId)?.volunteerName ?? 'Voluntario asignado' : null;
   }
 
   loadVolunteerApplications(): void {

@@ -3,7 +3,7 @@ import { DecimalPipe } from '@angular/common';
 import { IonContent } from '@ionic/angular';
 import { Router, RouterLink } from '@angular/router';
 import { Observable } from 'rxjs';
-import { AuthService, DonorDashboardSnapshot, DonorDonationCreateOptions, DonorHistorySnapshot, DonorManagementDonation, DonorRequestInboxItem, VolunteerApplicant } from '../../services/auth.service';
+import { AuthService, DonorDashboardSnapshot, DonorDonationCreateOptions, DonorHistorySnapshot, DonorManagementDonation, DonorRequestInboxItem, VolunteerApplicant, VolunteerOrganizationMember } from '../../services/auth.service';
 
 type DonorSection = 'dashboard' | 'donations' | 'requests' | 'volunteers' | 'history' | 'create' | 'edit';
 type DonationStatusFilter = 'all' | 'available' | 'hidden' | 'reserved' | 'finalized';
@@ -48,6 +48,8 @@ export class DonorPage {
   readonly requestsError = signal('');
   readonly requestActionError = signal('');
   readonly requestActionMessage = signal('');
+  readonly approvedVolunteers = signal<VolunteerOrganizationMember[]>([]);
+  readonly assigningDeliveryId = signal<string | null>(null);
   readonly reviewingRequestId = signal<string | null>(null);
   readonly renewingRequestId = signal<string | null>(null);
   readonly renewalFormRequestId = signal<string | null>(null);
@@ -207,7 +209,10 @@ export class DonorPage {
     this.requestsError.set('');
     this.requestActionError.set('');
     this.auth.loadDonorRequests().subscribe({
-      next: (items) => { this.requests.set(items); this.requestsLoaded.set(true); this.requestsLoading.set(false); },
+      next: (items) => {
+        this.requests.set(items); this.requestsLoaded.set(true); this.requestsLoading.set(false);
+        this.auth.loadOrganizationApprovedVolunteers().subscribe({ next: (volunteers) => this.approvedVolunteers.set(volunteers) });
+      },
       error: (error: Error) => { this.requestsError.set(error.message || 'No se pudieron cargar las solicitudes.'); this.requestsLoaded.set(false); this.requestsLoading.set(false); },
     });
   }
@@ -532,6 +537,22 @@ export class DonorPage {
         this.reviewingRequestId.set(null);
       },
     });
+  }
+
+  assignRequestDelivery(request: DonorRequestInboxItem, event: Event): void {
+    const volunteerId = (event.target as HTMLSelectElement).value;
+    if (!request.deliveryId || !volunteerId || this.assigningDeliveryId()) return;
+    this.assigningDeliveryId.set(request.deliveryId);
+    this.requestActionError.set('');
+    this.requestActionMessage.set('');
+    this.auth.assignDeliveryToVolunteer(request.deliveryId, volunteerId).subscribe({
+      next: () => { this.assigningDeliveryId.set(null); this.requestActionMessage.set('Entrega asignada al voluntario.'); this.loadRequests(); },
+      error: (error: Error) => { this.assigningDeliveryId.set(null); this.requestActionError.set(error.message || 'No se pudo asignar la entrega.'); },
+    });
+  }
+
+  assignedVolunteerName(volunteerId: string | null): string | null {
+    return volunteerId ? this.approvedVolunteers().find((volunteer) => volunteer.volunteerId === volunteerId)?.volunteerName ?? 'Voluntario asignado' : null;
   }
 
   requestQuantity(request: DonorRequestInboxItem): string {
