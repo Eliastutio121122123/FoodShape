@@ -31,6 +31,9 @@ export class VolunteerPage implements OnInit {
   readonly organizationsError = signal('');
   readonly applicationSendingId = signal<string | null>(null);
   readonly applicationMessage = signal('');
+  readonly deliveryActionBusy = signal(false);
+  readonly deliveryActionError = signal('');
+  readonly deliveryActionMessage = signal('');
 
   // ── Datos derivados del perfil ─────────────────────────────────────
   readonly avatarUrl = computed(() => this.profile()?.avatarUrl ?? this.auth.currentAvatarUrl() ?? null);
@@ -121,20 +124,100 @@ export class VolunteerPage implements OnInit {
     return new Date(isoDate).toLocaleTimeString('es', { hour: 'numeric', minute: '2-digit', hour12: true });
   }
 
+  formatDateTime(isoDate: string | null): string {
+    if (!isoDate) return '—';
+    return new Date(isoDate).toLocaleString('es-DO', { dateStyle: 'medium', timeStyle: 'short' });
+  }
+
   /** Etiqueta de estado legible */
-  statusLabel(status: string): string {
+  statusLabel(status: string, receivedConfirmedAt: string | null = null): string {
+    if (status === 'delivered') return receivedConfirmedAt ? 'Recepción confirmada' : 'Entregada · por confirmar';
     const map: Record<string, string> = {
-      pending: 'Pendiente', assigned: 'Asignada',
-      pickup_in_progress: 'En camino', picked_up: 'Recogida',
-      delivered: 'Entregada', cancelled: 'Cancelada',
+      pending: 'Disponible para asignar', assigned: 'Asignada',
+      pickup_in_progress: 'Recogida en curso', picked_up: 'Alimento recogido',
+      cancelled: 'Cancelada',
     };
     return map[status] ?? status;
+  }
+
+  nextDeliveryStatus(): 'pickup_in_progress' | 'picked_up' | 'delivered' | null {
+    const status = this.selectedDelivery()?.status;
+    if (status === 'assigned') return 'pickup_in_progress';
+    if (status === 'pickup_in_progress') return 'picked_up';
+    if (status === 'picked_up') return 'delivered';
+    return null;
+  }
+
+  deliveryActionLabel(): string {
+    switch (this.nextDeliveryStatus()) {
+      case 'pickup_in_progress': return 'Iniciar recogida';
+      case 'picked_up': return 'Confirmar alimento recogido';
+      case 'delivered': return 'Reportar entrega realizada';
+      default: return 'Sin acciones pendientes';
+    }
+  }
+
+  beginDeliveryUpdate(): void {
+    if (!this.nextDeliveryStatus() || this.deliveryActionBusy()) return;
+    this.deliveryActionError.set('');
+    this.deliveryActionMessage.set('');
+    this.section.set('update');
+  }
+
+  advanceDelivery(): void {
+    const delivery = this.selectedDelivery();
+    const nextStatus = this.nextDeliveryStatus();
+    if (!delivery || !nextStatus || this.deliveryActionBusy()) return;
+    if (nextStatus === 'delivered' && !window.confirm('¿Confirmas que entregaste el alimento a la organización beneficiaria?')) return;
+
+    this.deliveryActionBusy.set(true);
+    this.deliveryActionError.set('');
+    this.deliveryActionMessage.set('');
+    this.auth.updateVolunteerDeliveryStatus(delivery.id, nextStatus).subscribe({
+      next: () => {
+        const message = nextStatus === 'pickup_in_progress'
+          ? 'Recogida iniciada. La organización ya puede ver el avance.'
+          : nextStatus === 'picked_up'
+            ? 'Recogida confirmada. Cuando llegues, registra la entrega.'
+            : 'Entrega reportada. La organización beneficiaria debe confirmar la recepción.';
+        this.selectedDelivery.set({ ...delivery, status: nextStatus, deliveredAt: nextStatus === 'delivered' ? new Date().toISOString() : delivery.deliveredAt });
+        this.deliveryActionBusy.set(false);
+        this.deliveryActionMessage.set(message);
+        this.section.set('detail');
+        this.loadDashboard();
+      },
+      error: (error: Error) => {
+        this.deliveryActionBusy.set(false);
+        this.deliveryActionError.set(error.message || 'No se pudo actualizar la entrega. Inténtalo de nuevo.');
+      },
+    });
+  }
+
+  declineDelivery(): void {
+    const delivery = this.selectedDelivery();
+    if (!delivery || delivery.status !== 'assigned' || this.deliveryActionBusy()) return;
+    if (!window.confirm('¿Liberar esta asignación? La organización podrá asignarla a otro voluntario.')) return;
+    this.deliveryActionBusy.set(true);
+    this.deliveryActionError.set('');
+    this.auth.declineVolunteerDelivery(delivery.id).subscribe({
+      next: () => {
+        this.deliveryActionBusy.set(false);
+        this.deliveryActionMessage.set('Asignación liberada. La organización podrá elegir a otra persona.');
+        this.section.set('deliveries');
+        this.loadDashboard();
+      },
+      error: (error: Error) => {
+        this.deliveryActionBusy.set(false);
+        this.deliveryActionError.set(error.message || 'No se pudo liberar la asignación.');
+      },
+    });
   }
 
   select(section: VolunteerSection): void {
     this.section.set(section);
     this.menuOpen.set(false);
     if (section === 'organizations') this.loadOrganizations();
+    if (section === 'deliveries' || section === 'history') this.loadDashboard();
   }
 
   loadOrganizations(): void {

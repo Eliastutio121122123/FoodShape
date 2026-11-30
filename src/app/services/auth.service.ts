@@ -45,6 +45,7 @@ export type VolunteerDeliveryStatus = 'pending' | 'assigned' | 'pickup_in_progre
 export interface VolunteerDeliveryItem {
   id: string;
   status: VolunteerDeliveryStatus;
+  receivedConfirmedAt: string | null;
   pickupAt: string | null;
   deliveredAt: string | null;
   foodName: string;
@@ -62,6 +63,7 @@ export interface VolunteerDeliveryItem {
 export interface VolunteerDashboardSnapshot {
   volunteerStatus: string;
   activeDeliveries: VolunteerDeliveryItem[];
+  completedDeliveries: VolunteerDeliveryItem[];
   completedThisMonth: number;
   totalCompleted: number;
 }
@@ -855,6 +857,22 @@ export class AuthService {
         p_delivery_id: deliveryId, p_volunteer_id: volunteerId,
       });
       if (error) throw new Error(error.message || 'No se pudo asignar la entrega.');
+    })());
+  }
+
+  updateVolunteerDeliveryStatus(deliveryId: string, nextStatus: Exclude<VolunteerDeliveryStatus, 'pending' | 'assigned' | 'cancelled'>): Observable<void> {
+    return from((async () => {
+      const { error } = await this.supabase.rpc('update_volunteer_delivery_status', {
+        p_delivery_id: deliveryId, p_next_status: nextStatus,
+      });
+      if (error) throw new Error(error.message || 'No se pudo actualizar la entrega.');
+    })());
+  }
+
+  declineVolunteerDelivery(deliveryId: string): Observable<void> {
+    return from((async () => {
+      const { error } = await this.supabase.rpc('decline_volunteer_delivery', { p_delivery_id: deliveryId });
+      if (error) throw new Error(error.message || 'No se pudo liberar esta asignación.');
     })());
   }
 
@@ -1912,38 +1930,38 @@ export class AuthService {
         .from('volunteer_profiles').select('status').eq('user_id', user.id).maybeSingle();
       if (vpError) throw vpError;
       const { data: rawDeliveries, error: deliveriesError } = await this.supabase
-        .from('deliveries')
-        .select(`id, status, pickup_at, delivered_at, notes, donation_requests!inner(donations!inner(food_name, quantity, unit, address, city, pickup_starts_at, organizations!donor_organization_id(name)), organizations!beneficiary_organization_id(name, address, city))`)
-        .eq('volunteer_id', user.id)
-        .not('status', 'in', '(delivered,cancelled)')
-        .order('pickup_at', { ascending: true, nullsFirst: false });
+        .rpc('get_volunteer_delivery_dashboard');
       if (deliveriesError) throw deliveriesError;
-      const now = new Date();
-      const startOfMonth = new Date(now.getFullYear(), now.getMonth(), 1).toISOString();
-      const [monthResult, totalResult] = await Promise.all([
-        this.supabase.from('deliveries').select('id', { count: 'exact', head: true }).eq('volunteer_id', user.id).eq('status', 'delivered').gte('delivered_at', startOfMonth),
-        this.supabase.from('deliveries').select('id', { count: 'exact', head: true }).eq('volunteer_id', user.id).eq('status', 'delivered'),
-      ]);
       const mapDelivery = (d: Record<string, unknown>): VolunteerDeliveryItem => {
-        const req = d['donation_requests'] as Record<string, unknown> | null;
-        const don = req ? req['donations'] as Record<string, unknown> | null : null;
-        const donorOrg = don ? (don['organizations'] as Record<string, string> | null) : null;
-        const benOrg = req ? (req['organizations'] as Record<string, string> | null) : null;
         return {
-          id: d['id'] as string, status: d['status'] as VolunteerDeliveryStatus,
+          id: d['delivery_id'] as string, status: d['delivery_status'] as VolunteerDeliveryStatus,
+          receivedConfirmedAt: (d['received_confirmed_at'] as string | null) ?? null,
           pickupAt: (d['pickup_at'] as string | null) ?? null, deliveredAt: (d['delivered_at'] as string | null) ?? null,
-          notes: (d['notes'] as string | null) ?? null, foodName: (don?.['food_name'] as string) ?? 'Alimento',
-          quantity: Number(don?.['quantity'] ?? 0), unit: (don?.['unit'] as string) ?? '',
-          pickupAddress: (don?.['address'] as string) ?? '', pickupCity: (don?.['city'] as string) ?? '',
-          pickupStartsAt: (don?.['pickup_starts_at'] as string | null) ?? null,
-          donorName: donorOrg?.['name'] ?? 'Organizacion donante', beneficiaryName: benOrg?.['name'] ?? 'Organizacion beneficiaria',
-          beneficiaryAddress: benOrg?.['address'] ?? '', beneficiaryCity: benOrg?.['city'] ?? '',
+          notes: (d['notes'] as string | null) ?? null, foodName: (d['food_name'] as string) ?? 'Alimento',
+          quantity: Number(d['quantity'] ?? 0), unit: (d['unit'] as string) ?? '',
+          pickupAddress: (d['pickup_address'] as string) ?? '', pickupCity: (d['pickup_city'] as string) ?? '',
+          pickupStartsAt: (d['pickup_starts_at'] as string | null) ?? null,
+          donorName: (d['donor_name'] as string) ?? 'Organización donante',
+          beneficiaryName: (d['beneficiary_name'] as string) ?? 'Organización beneficiaria',
+          beneficiaryAddress: (d['beneficiary_address'] as string) ?? '',
+          beneficiaryCity: (d['beneficiary_city'] as string) ?? '',
         };
       };
+      const deliveries = (rawDeliveries ?? []).map((delivery) => mapDelivery(delivery as Record<string, unknown>));
+      const completedDeliveries = deliveries.filter((delivery) =>
+        delivery.status === 'delivered' && delivery.receivedConfirmedAt !== null,
+      );
+      const startOfMonth = new Date(new Date().getFullYear(), new Date().getMonth(), 1).getTime();
       return {
         volunteerStatus: volunteerProfile?.status ?? 'available',
-        activeDeliveries: (rawDeliveries ?? []).map(d => mapDelivery(d as Record<string, unknown>)),
-        completedThisMonth: monthResult.count ?? 0, totalCompleted: totalResult.count ?? 0,
+        activeDeliveries: deliveries.filter((delivery) =>
+          delivery.status !== 'cancelled' && !completedDeliveries.some((completed) => completed.id === delivery.id),
+        ),
+        completedDeliveries,
+        completedThisMonth: completedDeliveries.filter((delivery) =>
+          Date.parse(delivery.receivedConfirmedAt ?? '') >= startOfMonth,
+        ).length,
+        totalCompleted: completedDeliveries.length,
       };
     })());
   }

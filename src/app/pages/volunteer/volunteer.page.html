@@ -28,6 +28,8 @@
       } @else if (dashboardError()) {
         <section class="error-state"><p>{{ dashboardError() }}</p><button (click)="loadDashboard()">Reintentar</button></section>
       } @else {
+        @if (deliveryActionMessage()) { <p class="volunteer-feedback" role="status">{{ deliveryActionMessage() }}</p> }
+        @if (deliveryActionError()) { <p class="volunteer-action-error" role="alert">{{ deliveryActionError() }}</p> }
 
         @if (section() === 'dashboard') {
           <section class="welcome"><div><span class="eyebrow">TU JORNADA DE HOY</span><h1>Hola, {{ firstName() }} <i>✦</i></h1><p>{{ welcomeMessage() }}</p></div><button (click)="select('deliveries')">Ver mis entregas →</button></section>
@@ -46,12 +48,12 @@
                 <article class="delivery-card" [class.featured]="$first">
                   <div class="delivery-time"><strong>{{ formatTime(delivery.pickupStartsAt).split(':')[0] }}</strong><span>{{ formatTime(delivery.pickupStartsAt).split(' ')[1] }}</span></div>
                   <div class="delivery-info">
-                    <div>@if ($first) {<em>Próxima entrega</em>}<span class="status" [class.assigned]="delivery.status === 'assigned'" [class.route]="delivery.status === 'pickup_in_progress'">{{ statusLabel(delivery.status) }}</span></div>
+                    <div>@if ($first) {<em>Próxima entrega</em>}<span class="status" [class.assigned]="delivery.status === 'assigned'" [class.route]="delivery.status === 'pickup_in_progress'">{{ statusLabel(delivery.status, delivery.receivedConfirmedAt) }}</span></div>
                     <h3>{{ delivery.foodName }}</h3>
                     <p><b>Recoger:</b> {{ delivery.donorName }} · {{ delivery.pickupAddress }}</p>
                     <p><b>Entregar:</b> {{ delivery.beneficiaryName }} · {{ delivery.beneficiaryAddress }}</p>
                   </div>
-                  <button (click)="openDetail(delivery)">{{ delivery.status === 'pickup_in_progress' ? 'Continuar →' : 'Ver ruta →' }}</button>
+                  <button (click)="openDetail(delivery)">{{ delivery.status === 'assigned' ? 'Revisar misión →' : delivery.status === 'delivered' ? 'Ver confirmación →' : 'Continuar →' }}</button>
                 </article>
               }
             </section>
@@ -83,7 +85,7 @@
                   <div class="delivery-date"><span>HOY</span><strong>{{ formatTime(delivery.pickupStartsAt).split(':')[0] }}</strong><small>{{ formatTime(delivery.pickupStartsAt).split(' ')[1] }}</small></div>
                   <span class="delivery-food bread">▣</span>
                   <div>
-                    <div class="delivery-heading"><h2>{{ delivery.foodName }}</h2><em class="status" [class.assigned]="delivery.status === 'assigned'" [class.route]="delivery.status === 'pickup_in_progress'">{{ statusLabel(delivery.status) }}</em></div>
+                    <div class="delivery-heading"><h2>{{ delivery.foodName }}</h2><em class="status" [class.assigned]="delivery.status === 'assigned'" [class.route]="delivery.status === 'pickup_in_progress'">{{ statusLabel(delivery.status, delivery.receivedConfirmedAt) }}</em></div>
                     <p>{{ delivery.donorName }} <b>→</b> {{ delivery.beneficiaryName }}</p>
                     <small>{{ delivery.quantity }} {{ delivery.unit }}</small>
                   </div>
@@ -119,11 +121,11 @@
             <section class="detail-page">
               <button class="back" (click)="select('deliveries')">← Volver a mis entregas</button>
               <span class="eyebrow">ENTREGA ASIGNADA</span>
-              <h1>{{ delivery.foodName }} <em class="status assigned">{{ statusLabel(delivery.status) }}</em></h1>
+              <h1>{{ delivery.foodName }} <em class="status assigned">{{ statusLabel(delivery.status, delivery.receivedConfirmedAt) }}</em></h1>
               <p class="lead">Completa la recogida y entrega siguiendo esta ruta.</p>
               <section class="detail-grid">
                 <div class="route-card">
-                  <header><div><h2>Ruta de entrega</h2><p>Recogida a las {{ formatTime(delivery.pickupStartsAt) }}</p></div></header>
+                  <header><div><h2>Ruta de entrega</h2><p>Recogida: {{ formatDateTime(delivery.pickupStartsAt) }}</p></div></header>
                   <div class="route-points">
                     <article><i class="pickup-point">A</i><div><small>RECOGIDA</small><strong>{{ delivery.donorName }}</strong><p>{{ delivery.pickupAddress }}{{ delivery.pickupCity ? ', ' + delivery.pickupCity : '' }}</p></div></article>
                     <article><i class="destination-point">B</i><div><small>ENTREGA</small><strong>{{ delivery.beneficiaryName }}</strong><p>{{ delivery.beneficiaryAddress }}{{ delivery.beneficiaryCity ? ', ' + delivery.beneficiaryCity : '' }}</p></div></article>
@@ -133,12 +135,17 @@
                   <span class="eyebrow">DETALLES</span>
                   <h2>{{ delivery.foodName }}</h2>
                   <div><span>Cantidad</span><b>{{ delivery.quantity }} {{ delivery.unit }}</b></div>
-                  <div><span>Recogida</span><b>{{ formatTime(delivery.pickupStartsAt) }}</b></div>
+                  <div><span>Recogida</span><b>{{ formatDateTime(delivery.pickupStartsAt) }}</b></div>
                   <div><span>Donante</span><b>{{ delivery.donorName }}</b></div>
                   <div><span>Beneficiaria</span><b>{{ delivery.beneficiaryName }}</b></div>
                   @if (delivery.notes) { <div><span>Notas</span><b>{{ delivery.notes }}</b></div> }
                   <hr />
-                  <button class="primary-action" (click)="select('update')">Iniciar recogida →</button>
+                  @if (delivery.status === 'delivered') {
+                    <p class="delivery-waiting-confirmation" role="status">La entrega fue reportada. Falta que la organización beneficiaria confirme la recepción.</p>
+                  } @else {
+                    <button class="primary-action" [disabled]="deliveryActionBusy()" (click)="beginDeliveryUpdate()">{{ deliveryActionBusy() ? 'Guardando…' : deliveryActionLabel() + ' →' }}</button>
+                    @if (delivery.status === 'assigned') { <button class="delivery-decline" [disabled]="deliveryActionBusy()" (click)="declineDelivery()">No puedo realizar esta entrega</button> }
+                  }
                 </aside>
               </section>
             </section>
@@ -146,7 +153,16 @@
         }
 
         @if (section() === 'update') {
-          <section class="detail-page"><button class="back" (click)="select('detail')">← Volver al detalle</button><span class="eyebrow">ACTUALIZAR ENTREGA</span><h1>{{ selectedDelivery()?.foodName }}</h1><p class="lead">Marca cada paso para informar a las organizaciones.</p><section class="update-layout"><article class="stepper"><div class="done"><i>✓</i><div><strong>Entrega aceptada</strong><p>Has confirmado que realizarás esta entrega.</p></div></div><div class="current"><i>2</i><div><strong>Alimento recogido</strong><p>Confirma cuando recibas el alimento.</p></div></div><div><i>3</i><div><strong>Entrega completada</strong><p>Confirma al llegar a {{ selectedDelivery()?.beneficiaryName }}.</p></div></div></article><aside class="proof-card"><h2>Confirmar recogida</h2><p>Sube una foto opcional como comprobante.</p><div class="upload-zone">▧<strong>Agregar foto</strong><small>JPG, PNG o WEBP · máximo 5 MB</small></div><label>Nota <span>(opcional)</span><textarea placeholder="Ej. Alimento recibido en buen estado"></textarea></label><button class="primary-action">Marcar como recogido</button></aside></section></section>
+          @if (selectedDelivery(); as delivery) {
+            <section class="detail-page"><button class="back" (click)="select('detail')">← Volver al detalle</button><span class="eyebrow">ACTUALIZAR ENTREGA</span><h1>{{ delivery.foodName }}</h1><p class="lead">Confirma el paso que acabas de completar. Las organizaciones recibirán la actualización.</p>
+              <section class="update-layout"><article class="stepper"><div class="done"><i>✓</i><div><strong>Asignación recibida</strong><p>La organización te eligió para realizar esta entrega.</p></div></div><div class="current"><i>→</i><div><strong>{{ deliveryActionLabel() }}</strong><p>{{ delivery.status === 'assigned' ? 'Iniciarás la recogida del alimento.' : delivery.status === 'pickup_in_progress' ? 'Confirmarás que recibiste el alimento del donante.' : 'Confirmarás que entregaste el alimento a la organización beneficiaria.' }}</p></div></div></article>
+                <aside class="proof-card"><span class="eyebrow">SIGUIENTE PASO</span><h2>{{ deliveryActionLabel() }}</h2><p>{{ delivery.status === 'assigned' ? 'La organización verá que comenzaste la ruta.' : delivery.status === 'pickup_in_progress' ? 'La organización sabrá que ya tienes el alimento.' : 'La organización beneficiaria todavía debe confirmar que recibió la donación.' }}</p>
+                  @if (deliveryActionError()) { <p class="volunteer-action-error" role="alert">{{ deliveryActionError() }}</p> }
+                  <button class="primary-action" [disabled]="deliveryActionBusy()" (click)="advanceDelivery()">{{ deliveryActionBusy() ? 'Actualizando…' : 'Confirmar y continuar' }}</button>
+                </aside>
+              </section>
+            </section>
+          }
         }
 
         @if (section() === 'history') {
@@ -155,9 +171,10 @@
             <article><small>ENTREGAS COMPLETADAS</small><strong>{{ completedThisMonth() }}</strong><span>este mes</span></article>
             <article><small>TOTAL REALIZADAS</small><strong>{{ totalCompleted() }}</strong><span>en total</span></article>
           </section>
-          @if (totalCompleted() === 0) {
-            <p style="padding: 2rem; color: #888;">Aún no has completado ninguna entrega.</p>
-          }
+          @if (dashboard()!.completedDeliveries.length === 0) { <p class="empty-state" style="padding: 2rem;">Aún no tienes entregas con recepción confirmada.</p> }
+          @else { <section class="volunteer-history-list">@for (delivery of dashboard()!.completedDeliveries; track delivery.id) {
+            <article><div><span class="eyebrow">{{ delivery.donorName }} → {{ delivery.beneficiaryName }}</span><h2>{{ delivery.foodName }}</h2><p>{{ delivery.quantity }} {{ delivery.unit }} · {{ delivery.pickupCity }}</p></div><div class="history-delivery-status"><strong>{{ statusLabel(delivery.status, delivery.receivedConfirmedAt) }}</strong><small>{{ delivery.receivedConfirmedAt ? 'Confirmada ' + formatDateTime(delivery.receivedConfirmedAt) : '' }}</small></div></article>
+          }</section> }
         }
 
       }

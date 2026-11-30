@@ -11,6 +11,16 @@
 - Esta integración avisa eventos operativos importantes, no cada edición de perfil, cambio de texto o actualización interna. Los mensajes del chat se notifican sin copiar su contenido. Los correos de autenticación (confirmación de cuenta/restablecimiento) siguen usando las plantillas y el SMTP de Supabase.
 - Hasta completar el despliegue y verificar un remitente con el proveedor, la cola puede guardar eventos como `queued` pero no se enviarán correos reales. La migración y la función no habilitan por sí solas el servicio externo.
 
+## Flujo de entregas asignadas a voluntarios
+
+- Se reutiliza `deliveries`, creada cuando una organización donante acepta una solicitud. Donantes y beneficiarias pueden asignar la entrega a un voluntario que haya sido aceptado en esa misma organización; no se crea una tabla paralela de misiones genéricas.
+- La asignación queda ligada a `assigned_by_organization_id`. El voluntario puede liberar una asignación antes de iniciar la recogida; cuando la organización lo retira antes de empezar, la asignación vuelve a quedar disponible. No se permite retirar su membresía mientras tenga una entrega en curso (`pickup_in_progress` o `picked_up`).
+- El voluntario avanza mediante acciones validadas en Supabase: `assigned` → `pickup_in_progress` → `picked_up` → `delivered`. Al reportar la entrega, el flujo queda pendiente de que la organización beneficiaria confirme la recepción; la confirmación sigue siendo quien actualiza el inventario y marca el historial como verificado.
+- Las organizaciones solo pueden asignar voluntarios aceptados, activos y disponibles. Cada cambio de etapa se valida en una función RPC; el cliente ya no tiene permiso para modificar directamente las filas de `deliveries`.
+- Se envían correos al voluntario al asignarle, cambiarle, liberarle o cancelarle una entrega, y a las organizaciones cuando avanza el recorrido. Usa la cola y función de correo existentes; los avisos quedan en cola si la configuración SMTP/Vault aún no está habilitada.
+- La interfaz muestra entregas activas, las que esperan confirmación de recepción y el historial confirmado. No se añade GPS en vivo ni comprobante fotográfico porque el modelo actual no almacena evidencia para esta tarea.
+- La lógica nueva está en `supabase/migrations/20261130110000_volunteer_delivery_workflow.sql`, después de `20261130100000_assign_deliveries_to_volunteers.sql`. **Pendiente:** aplicar ambas en orden y revisar el historial de migraciones del proyecto remoto antes de desplegarlas; no se confirmó la ejecución en Supabase.
+
 ## Actualización: ofertas ya solicitadas
 
 - El mercado de organizaciones beneficiarias excluye las publicaciones para las que la organización autenticada ya tiene una solicitud, cualquiera que sea su estado. Así no se vuelve a abrir una acción que la restricción única `donation_requests(donation_id, beneficiary_organization_id)` no permitiría repetir. La oferta puede seguir apareciendo a otras organizaciones mientras conserve stock visible.
