@@ -1,4 +1,4 @@
-import { Component, inject, signal } from '@angular/core';
+import { Component, computed, inject, signal } from '@angular/core';
 import { DatePipe } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, RouterLink } from '@angular/router';
@@ -6,6 +6,7 @@ import { IonContent } from '@ionic/angular';
 import { AuthService, FoodShareIncident, ReputationTask } from '../../services/auth.service';
 
 type RatingTask = ReputationTask & { score: number; communication: number; reliability: number; care: number; comment: string; saving?: boolean; saved?: boolean; error?: string };
+type EvaluationDelivery = { id: string; foodName: string; confirmedAt: string; pendingCount: number };
 
 @Component({
   selector: 'app-trust', templateUrl: './trust.page.html', styleUrls: ['./trust.page.scss'],
@@ -15,6 +16,18 @@ export class TrustPage {
   private readonly auth = inject(AuthService);
   private readonly route = inject(ActivatedRoute);
   readonly tasks = signal<RatingTask[]>([]);
+  readonly selectedDeliveryId = signal('');
+  readonly evaluationDeliveries = computed<EvaluationDelivery[]>(() => {
+    const deliveries = new Map<string, EvaluationDelivery>();
+    for (const task of this.tasks()) {
+      const current = deliveries.get(task.delivery_id);
+      if (current) current.pendingCount += 1;
+      else deliveries.set(task.delivery_id, { id: task.delivery_id, foodName: task.food_name, confirmedAt: task.confirmed_at, pendingCount: 1 });
+    }
+    return [...deliveries.values()].sort((a, b) => Date.parse(b.confirmedAt) - Date.parse(a.confirmedAt));
+  });
+  readonly selectedEvaluationDelivery = computed(() => this.evaluationDeliveries().find((delivery) => delivery.id === this.selectedDeliveryId()) ?? null);
+  readonly selectedDeliveryTasks = computed(() => this.tasks().filter((task) => task.delivery_id === this.selectedDeliveryId()));
   readonly incidents = signal<FoodShareIncident[]>([]);
   readonly summaries = signal<{ label: string; average: number | null; count: number; criteria: { name: string; average: number; count: number }[]; reviews: { id: string; score: number; comment: string | null; created_at: string }[] }[]>([]);
   readonly loading = signal(true);
@@ -43,7 +56,9 @@ export class TrustPage {
     this.loading.set(true); this.error.set('');
     try {
       const [tasks, incidents, rawSummaries] = await Promise.all([this.auth.loadReputationTasks(), this.auth.loadMyIncidents(), this.auth.loadMyReputationSummaries()]);
-      this.tasks.set(tasks.map((task) => ({ ...task, score: 5, communication: 5, reliability: 5, care: 5, comment: '' })));
+      const ratingTasks = tasks.map((task) => ({ ...task, score: 5, communication: 5, reliability: 5, care: 5, comment: '' }));
+      this.tasks.set(ratingTasks);
+      if (this.selectedDeliveryId() && !ratingTasks.some((task) => task.delivery_id === this.selectedDeliveryId())) this.selectedDeliveryId.set('');
       this.incidents.set(incidents);
       this.summaries.set(rawSummaries.map(({ label, data }) => {
         const criteria = (data['criteria'] ?? {}) as Record<string,{average:number;count:number}>;
@@ -57,8 +72,9 @@ export class TrustPage {
     task.saving = true; task.error = '';
     try {
       await this.auth.submitReputation({ deliveryId: task.delivery_id, targetType: task.target_type, targetId: task.target_id, score: task.score, criteria: { comunicacion: task.communication, cumplimiento: task.reliability, trato: task.care }, comment: task.comment });
-      task.saved = true; this.notice.set('Evaluación enviada. La publicaremos sin mostrar quién la escribió.');
-      this.tasks.update((items) => [...items]);
+      this.notice.set('Evaluación enviada. La publicaremos sin mostrar quién la escribió.');
+      this.tasks.update((items) => items.filter((item) => item !== task));
+      if (!this.tasks().some((item) => item.delivery_id === task.delivery_id)) this.selectedDeliveryId.set('');
     } catch (error) { task.error = error instanceof Error ? error.message : 'No se pudo enviar la evaluación.'; }
     finally { task.saving = false; }
   }
