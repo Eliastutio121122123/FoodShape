@@ -123,3 +123,47 @@ body { font-family: 'Poppins', Arial, sans-serif; }
 .admin-shell.admin-shell .pending-card button{padding:8px 10px;border:1px solid #eadbb9;border-radius:8px;background:#fffaf0;font-size:10px}
 @media(max-width:899px){.admin-shell.admin-shell .sidebar{top:0;bottom:auto;height:100dvh;max-height:100dvh}.admin-shell.admin-shell .bottom-grid{grid-template-columns:1fr}.admin-shell.admin-shell .activity-card{min-height:0}}
 @media(max-width:560px){.admin-shell.admin-shell .activity-card,.admin-shell.admin-shell .pending-card{padding:16px}.admin-shell.admin-shell .activity-entry{grid-template-columns:32px minmax(0,1fr);gap:10px}.admin-shell.admin-shell .activity-entry time{grid-column:2}.admin-shell.admin-shell .activity-entry .act-icon{width:30px;height:30px}.admin-shell.admin-shell .activity-entry>div>strong{font-size:11px}}
+
+.admin-shell.admin-shell .incident-admin-card{min-width:0;margin:16px 0;padding:0;overflow:hidden;border:1px solid #dfe8dc;border-radius:16px;background:#fff;box-shadow:0 5px 18px #1b432c08}
+.admin-shell.admin-shell .incident-card-head{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:18px 22px;border-bottom:1px solid #edf1eb;background:linear-gradient(100deg,#fbfdf9,#f5f8f3)}
+.admin-shell.admin-shell .incident-card-head h2{margin:5px 0 0;color:#244934;font-size:20px;letter-spacing:-.025em}
+.admin-shell.admin-shell .incident-status{flex:none;padding:6px 11px;border:1px solid #dfebdb;border-radius:20px;background:#eaf4e6;color:#28754a;font-size:11px;font-weight:700}
+.admin-shell.admin-shell .incident-status.status-review{border-color:#dce7f3;background:#edf3fa;color:#416d9a}
+.admin-shell.admin-shell .incident-status.status-waiting{border-color:#f2e4c4;background:#fff6e5;color:#96681d}
+.admin-shell.admin-shell .incident-status.status-closed{border-color:#e4e8e3;background:#f2f4f1;color:#68766d}
+.admin-shell.admin-shell .incident-reporter{display:grid;grid-template-columns:40px minmax(0,1fr) auto;align-items:center;gap:11px;padding:15px 22px;border-bottom:1px solid #f0f3ef}
+.admin-shell.admin-shell .reporter-avatar{display:grid;width:38px;height:38px;place-items:center;border-radius:12px;background:#e8f2e4;color:#28754a;font-size:14px;font-weight:750}
+.admin-shell.admin-shell .incident-reporter>div{display:grid;min-width:0;gap:3px}
+.admin-shell.admin-shell .incident-reporter strong{overflow:hidden;color:#34513d;font-size:12px;text-overflow:ellipsis;white-space:nowrap}
+.admin-shell.admin-shell .incident-reporter a{overflow:hidden;color:#7d8b81;font-size:10px;text-overflow:ellipsis;text-decoration:none}
+.admin-shell.admin-shell .incident-reporter time{color:#859188;font-size:10px;white-space:nowrap}
+.admin-shell.admin-shell .incident-context-grid{display:flex;flex-wrap:wrap;gap:10px;padding:14px 22px}
+.admin-shell.admin-shell .incident-context-grid>div{display:grid;min-width:150px;gap:4px;padding:9px 12px;border:1px solid #e9eee7;border-radius:9px;background:#fafcf9}
+.admin-shell.admin-shell .incident-context-grid small,.admin-shell.admin-shell .incident-outcome small{color:#87938a;font-size:9px;font-weight:700;letter-spacing:.06em;text-transform:uppercase}
+.admin-shell.admin-shell .incident-context-grid strong{color:#42604b;font-size:11px}
+.admin-shell.admin-shell .incident-context-grid .incident-reference{font-family:ui-monospace,Consolas,monospace;font-size:10px}
+.admin-shell.admin-shell .incident-description{margin:0 22px 16px;padding:14px 16px;border-left:3px solid #e9a54a;border-radius:0 10px 10px 0;background:#fffaf1;color:#334d3d}
+.admin-shell.admin-shell .incident-description>span{color:#8d774f;font-size:9px;font-weight:750;letter-spacing:.08em;text-transform:uppercase}
+.admin-shell.admin-shell .incident-description p{margin:7px 0 0;color:#35513f;font-size:14px;line-height:1.55;overflow-wrap:anywhere}
+.admin-shell.admin-shell .incident-outcome{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,250px),1fr));gap:10px;margin:0 22px 16px}
+.admin-shell.admin-shell .incident-outcome>div{padding:12px 14px;border:1px solid #e2ebdf;border-radius:10px;background:#f7faf5}
+.admin-shell.admin-shell .incident-outcome p{margin:6px 0 0;color:#4c6654;font-size:11px;line-height:1.5;overflow-wrap:anywhere}
+.admin-shell.admin-shell .incident-utilities{display:flex;align-items:center;flex-wrap:wrap;gap:8px;padding:0 22px 15px}
+.admin-shell.admin-shell .incident-link-button{min-height:34px;padding:0 11px;border:1px solid #dce7d9;border-radius:8px;background:#fff;color:#28734a;font-size:10px;font-weight:700;cursor:pointer}
+.admin-shell.admin-shell .incident-link-button:hover{background:#f4f9f2}
+.admin-shell.admin-shell .incident-utilities>small{color:#87938a;font-size:10px}
+.admin-shell.admin-shell .incident-manage{display:flex;align-items:center;justify-content:space-between;gap:18px;padding:16px 22px;background:#f5f8f3;border-top:1px solid #e8eee5}
+.admin-shell.admin-shell .incident-manage>div:first-child{display:grid;gap:4px}
+.admin-shell.admin-shell .incident-manage>div:first-child strong{color:#34513d;font-size:12px}
+.admin-shell.admin-shell .incident-manage>div:first-child small{color:#829087;font-size:10px;line-height:1.4}
+.admin-shell.admin-shell .incident-admin-actions{display:flex;align-items:end;gap:9px;margin:0}
+.admin-shell.admin-shell .incident-admin-actions label{gap:5px;color:#617569;font-size:9px;font-weight:700}
+.admin-shell.admin-shell .incident-admin-actions label>span{font-size:9px}
+.admin-shell.admin-shell .incident-admin-actions select{min-width:170px;min-height:39px;padding:7px 10px;border:1px solid #d9e4d6;border-radius:8px;background:#fff;color:#34513d;font:inherit;font-size:10px}
+.admin-shell.admin-shell .incident-admin-actions .primary-action{min-height:39px;padding:0 14px;border-radius:8px;font-size:10px;white-space:nowrap;cursor:pointer}
+.admin-shell.admin-shell .incident-admin-actions button:disabled{opacity:.55;cursor:wait}
+.admin-shell.admin-shell .incident-private-notes{margin:14px 22px;padding:11px 13px;border:1px solid #f0e6ce;border-radius:9px;background:#fffaf0;color:#655b44}
+.admin-shell.admin-shell .incident-private-notes summary{font-size:10px}
+.admin-shell.admin-shell .incident-private-notes p{margin:8px 0 0;font-size:11px;line-height:1.5;white-space:pre-wrap}
+@media(max-width:760px){.admin-shell.admin-shell .incident-manage{align-items:stretch;flex-direction:column}.admin-shell.admin-shell .incident-admin-actions{align-items:stretch}.admin-shell.admin-shell .incident-admin-actions label{flex:1}.admin-shell.admin-shell .incident-admin-actions select{width:100%;min-width:0}}
+@media(max-width:520px){.admin-shell.admin-shell .incident-card-head,.admin-shell.admin-shell .incident-reporter{padding:14px}.admin-shell.admin-shell .incident-card-head h2{font-size:17px}.admin-shell.admin-shell .incident-reporter{grid-template-columns:36px minmax(0,1fr)}.admin-shell.admin-shell .reporter-avatar{width:34px;height:34px}.admin-shell.admin-shell .incident-reporter time{grid-column:2}.admin-shell.admin-shell .incident-context-grid{padding:12px 14px}.admin-shell.admin-shell .incident-description{margin:0 14px 14px;padding:12px}.admin-shell.admin-shell .incident-outcome{margin-inline:14px}.admin-shell.admin-shell .incident-utilities{padding-inline:14px}.admin-shell.admin-shell .incident-manage{padding:14px}.admin-shell.admin-shell .incident-admin-actions{flex-direction:column}.admin-shell.admin-shell .incident-admin-actions .primary-action{width:100%}.admin-shell.admin-shell .incident-private-notes{margin:12px 14px}}

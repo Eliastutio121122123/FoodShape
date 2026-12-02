@@ -197,6 +197,11 @@ export class AdminPage {
   incidentShortId(incident: FoodShareIncident): string { return String(incident['id'] ?? '').slice(0,8); }
   incidentCreatedAt(incident: FoodShareIncident): string { return String(incident['created_at'] ?? ''); }
   incidentCategoryLabel(rawCategory: unknown): string { const category = String(rawCategory ?? ''); return ({ delivery: 'Entrega', food_safety: 'Seguridad alimentaria', harassment: 'Acoso', fraud: 'Fraude', abuse: 'Abuso', profile: 'Perfil', other: 'Otro' } as Record<string,string>)[category] ?? category; }
+  incidentContextLabel(rawContext: unknown): string { const context = String(rawContext ?? 'general'); return ({ delivery: 'Entrega', donation: 'Donación', donation_request: 'Solicitud', profile: 'Perfil de usuario', organization: 'Organización', conversation: 'Conversación', reputation: 'Evaluación', general: 'Reporte general', request: 'Solicitud' } as Record<string,string>)[context] ?? 'Reporte general'; }
+  incidentContextReference(rawId: unknown): string { const id = String(rawId ?? ''); return id.length > 12 ? `${id.slice(0,8)}…` : id; }
+  incidentReporterName(incident: FoodShareIncident): string { const name = String(incident['reporter_name'] ?? '').trim(); return name || 'Usuario'; }
+  incidentReporterEmail(incident: FoodShareIncident): string { return String(incident['reporter_email'] ?? '').trim(); }
+  incidentReporterInitial(incident: FoodShareIncident): string { return this.incidentReporterName(incident).slice(0,1).toUpperCase(); }
 
   toggleMenu(): void {
     this.menuOpen.update((open) => !open);
