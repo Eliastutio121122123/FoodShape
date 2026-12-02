@@ -71,7 +71,24 @@
       } @else {
         <div class="heading"><span class="eyebrow">MIS ENTREGAS Y ENCUENTROS</span><h1>Mis raciones y encuentros</h1><p>Aquí aparecen tus solicitudes, las fechas acordadas y los lugares donde recibir tus alimentos.</p></div>
         @if (loading()) { <div class="empty" role="status">Cargando tus raciones…</div> } @else if (error()) { <div class="empty error">{{ error() }} <button type="button" (click)="reload()">Intentar de nuevo</button></div> }
-        @else { @for (item of rationRequests(); track item.id) { <article class="ration-card"><div class="ration-head"><div><strong>{{ item.foodName || 'Ración de alimentos' }}</strong><span>Ofrecida por {{ item.organizationName }} · {{ item.organizationType === 'donor' ? 'Organización donante' : 'Organización beneficiaria' }}</span></div><b [class.approved]="item.status === 'approved'">{{ statusLabel(item.status) }}</b></div>@if (item.quantity) { <p><strong>Cantidad:</strong> {{ item.quantity }} {{ item.unit }}</p> }<p><strong>Encuentro / recogida:</strong> {{ formatDate(item.scheduledAt || item.pickupStartsAt) }} @if (item.pickupEndsAt) { – {{ formatDate(item.pickupEndsAt) }} }</p>@if (item.preferredDate) { <p><strong>Fecha que solicitaste:</strong> {{ formatDate(item.preferredDate) }}</p> }<p><strong>Lugar de recogida:</strong> <a [href]="mapUrl(item)" target="_blank" rel="noopener">{{ item.address }}, {{ item.city }}</a></p><div class="contact">@if (item.phone) { <a [href]="'tel:' + item.phone">Llamar · {{ item.phone }}</a> }<button type="button" (click)="openChat(item.organizationId)">Abrir chat</button></div><a class="report-context-link" [routerLink]="['/app/trust']" [queryParams]="{contextType:'request',contextId:item.id,reportedOrganizationId:item.organizationId}">Reportar problema con esta solicitud</a></article> } @empty { <div class="empty">Todavía no tienes raciones coordinadas. Revisa la comida disponible para solicitar una.</div> } }
+        @else { @for (item of rationRequests(); track item.id) {
+          <article class="ration-card">
+            <header class="ration-head">
+              <div class="ration-title"><span class="ration-kicker">SOLICITUD DE APOYO</span><h2>{{ item.foodName || 'Ración de alimentos' }}</h2><p>Ofrecida por <strong>{{ item.organizationName }}</strong><span class="ration-provider-type">{{ item.organizationType === 'donor' ? 'Organización donante' : 'Organización beneficiaria' }}</span></p></div>
+              <span class="ration-status" [class.approved]="item.status === 'approved'" [class.pending]="item.status === 'pending'" [class.rejected]="item.status === 'rejected'">{{ statusLabel(item.status) }}</span>
+            </header>
+            <div class="ration-facts">
+              @if (item.quantity) { <div class="ration-fact"><span class="ration-fact-icon">▤</span><div><small>Cantidad</small><strong>{{ item.quantity }} {{ item.unit }}</strong></div></div> }
+              <div class="ration-fact"><span class="ration-fact-icon">◷</span><div><small>Encuentro o recogida</small><strong>@if (item.scheduledAt || item.pickupStartsAt) { {{ formatDate(item.scheduledAt || item.pickupStartsAt) }} @if (item.pickupEndsAt) { – {{ formatDate(item.pickupEndsAt) }} } } @else { Fecha por coordinar }</strong></div></div>
+              @if (item.preferredDate) { <div class="ration-fact"><span class="ration-fact-icon">▣</span><div><small>Fecha solicitada</small><strong>{{ formatDate(item.preferredDate) }}</strong></div></div> }
+            </div>
+            <div class="ration-place"><span class="ration-place-icon">⌖</span><div><small>Lugar de recogida</small><a [href]="mapUrl(item)" target="_blank" rel="noopener">{{ item.address }}@if (item.city) {, {{ item.city }} }<span>Ver en el mapa ↗</span></a></div></div>
+            <footer class="ration-actions">
+              <div class="ration-contact-actions">@if (item.phone) { <a class="ration-call" [href]="'tel:' + item.phone">Llamar <span>{{ item.phone }}</span></a> }<button type="button" class="ration-chat" (click)="openChat(item.organizationId)">Abrir chat</button></div>
+              <a class="report-context-link" [routerLink]="['/app/trust']" [queryParams]="{contextType:'request',contextId:item.id,reportedOrganizationId:item.organizationId}">Informar un problema</a>
+            </footer>
+          </article>
+        } @empty { <div class="empty">Todavía no tienes raciones coordinadas. Revisa la comida disponible para solicitar una.</div> } }
       }
     </section>
   </div>
