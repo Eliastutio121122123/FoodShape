@@ -31,6 +31,25 @@ export class LandingPage implements OnInit {
 
   readonly dashboardLabel = computed(() => 'Ir a mi panel');
 
+  scrollToSection(event: MouseEvent): void {
+    const link = event.currentTarget as HTMLAnchorElement;
+    const hash = link.hash;
+    const target = hash ? document.querySelector<HTMLElement>(hash) : null;
+    if (!target) return;
+
+    event.preventDefault();
+    const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    target.scrollIntoView({ behavior: reduceMotion ? 'auto' : 'smooth', block: 'start' });
+    window.history.replaceState(null, '', hash);
+
+    if (!reduceMotion) {
+      target.classList.remove('is-arriving');
+      void target.offsetWidth;
+      target.classList.add('is-arriving');
+      window.setTimeout(() => target.classList.remove('is-arriving'), 500);
+    }
+  }
+
   ngOnInit(): void {
     if (this.auth.currentRole()) {
       this.auth.loadAccountProfile().subscribe({
