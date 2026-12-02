@@ -141,6 +141,33 @@
             </article>
           } @empty { <section class="incident-empty"><span aria-hidden="true">✓</span><h2>No hay casos que mostrar</h2><p>Cuando alguien envíe un reporte, aparecerá aquí. Si esperabas encontrar uno, prueba otros filtros.</p></section> }
         }
+        @if (incidentDialog(); as dialog) {
+          <div class="incident-dialog-backdrop" (click)="closeIncidentDialog()">
+            <section class="incident-dialog" role="dialog" aria-modal="true" aria-labelledby="incident-dialog-title" (click)="$event.stopPropagation()">
+              <header class="incident-dialog-head">
+                <div><span class="eyebrow">{{ dialog.mode === 'moderate' ? 'MODERACIÓN DE CONTENIDO' : 'GESTIÓN DE INCIDENCIA' }}</span><h2 id="incident-dialog-title">{{ dialog.mode === 'moderate' ? 'Ocultar comentario reportado' : 'Actualizar caso' }}</h2><p>{{ dialog.mode === 'moderate' ? 'Explica por qué se oculta. La puntuación de la evaluación se conservará.' : 'Confirma la decisión y define qué información recibirá la persona.' }}</p></div>
+                <button type="button" class="incident-dialog-close" aria-label="Cerrar diálogo" (click)="closeIncidentDialog()">×</button>
+              </header>
+              @if (dialog.mode === 'moderate') {
+                <div class="incident-dialog-body"><label class="incident-dialog-field"><span>Motivo de moderación <b>· Obligatorio</b></span><textarea rows="4" maxlength="1000" placeholder="Describe brevemente la razón de esta acción." [ngModel]="dialog.moderationReason" (ngModelChange)="setIncidentDialogField('moderationReason', $event)" [ngModelOptions]="{standalone: true}"></textarea><small>Este motivo quedará registrado para el equipo administrador.</small></label><p class="incident-dialog-info">El comentario dejará de mostrarse. No se modifica la puntuación de la evaluación.</p></div>
+              } @else {
+                <div class="incident-dialog-body">
+                  @if (dialog.status === 'waiting_for_info') { <label class="incident-dialog-field"><span>Mensaje para quien reportó <b>· Obligatorio</b></span><textarea rows="3" maxlength="2000" placeholder="Indica qué información necesitas para continuar." [ngModel]="dialog.publicMessage" (ngModelChange)="setIncidentDialogField('publicMessage', $event)" [ngModelOptions]="{standalone: true}"></textarea><small>Este mensaje será visible para la persona que abrió el caso.</small></label> }
+                  @else { <label class="incident-dialog-field"><span>Mensaje para quien reportó <em>Opcional</em></span><textarea rows="3" maxlength="2000" placeholder="Añade una actualización que la persona pueda consultar." [ngModel]="dialog.publicMessage" (ngModelChange)="setIncidentDialogField('publicMessage', $event)" [ngModelOptions]="{standalone: true}"></textarea><small>Visible para la persona que abrió el caso.</small></label> }
+                  <label class="incident-dialog-field"><span>Nota interna <em>Solo administración</em></span><textarea rows="3" maxlength="4000" placeholder="Añade contexto privado para el equipo." [ngModel]="dialog.internalNote" (ngModelChange)="setIncidentDialogField('internalNote', $event)" [ngModelOptions]="{standalone: true}"></textarea><small>La persona reportante no podrá ver esta nota.</small></label>
+                  @if (dialog.status === 'resolved' || dialog.status === 'dismissed') {
+                    <div class="incident-dialog-divider"></div>
+                    <label class="incident-dialog-field"><span>Decisión administrativa <b>· Obligatoria</b></span><textarea rows="2" maxlength="2000" placeholder="Registra qué decisión tomó el equipo y por qué." [ngModel]="dialog.decision" (ngModelChange)="setIncidentDialogField('decision', $event)" [ngModelOptions]="{standalone: true}"></textarea></label>
+                    <label class="incident-dialog-field"><span>Resumen de cierre <b>· Obligatorio</b></span><textarea rows="3" maxlength="2000" placeholder="Resume el resultado para quien reportó." [ngModel]="dialog.resolutionSummary" (ngModelChange)="setIncidentDialogField('resolutionSummary', $event)" [ngModelOptions]="{standalone: true}"></textarea><small>Este resumen se compartirá con la persona reportante.</small></label>
+                    @if (dialog.status === 'dismissed') { <p class="incident-dialog-info">El caso se marcará como descartado. La decisión quedará registrada.</p> }
+                  }
+                </div>
+              }
+              @if (incidentDialogError()) { <p class="incident-dialog-error" role="alert">{{ incidentDialogError() }}</p> }
+              <footer class="incident-dialog-actions"><button type="button" class="export-button" (click)="closeIncidentDialog()" [disabled]="incidentBusy()">Cancelar</button><button type="button" class="primary-action" (click)="saveIncidentDialog()" [disabled]="incidentBusy() === dialog.incident.id">{{ incidentBusy() === dialog.incident.id ? 'Guardando…' : dialog.mode === 'moderate' ? 'Confirmar moderación' : 'Guardar decisión' }}</button></footer>
+            </section>
+          </div>
+        }
       }
 
             @if (section() === 'settings') {

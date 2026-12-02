@@ -9,6 +9,7 @@ import { AccountProfile, AdminDashboardSnapshot, AdminReportSnapshot, AdminUser,
 type AdminSection = 'dashboard' | 'users' | 'organizations' | 'bans' | 'catalogs' | 'reports' | 'incidents' | 'settings';
 type SettingsSubsection = null | 'account' | 'notifications' | 'locale' | 'security';
 type Confirmation = { message: string; acceptLabel: string; execute: () => void };
+type IncidentDialog = { mode: 'update' | 'moderate'; incident: FoodShareIncident; status: string; publicMessage: string; internalNote: string; decision: string; resolutionSummary: string; moderationReason: string };
 
 @Component({
   selector: 'app-admin',
@@ -38,6 +39,8 @@ export class AdminPage {
   readonly incidentError = signal('');
   readonly incidentNotice = signal('');
   readonly incidentBusy = signal<string | null>(null);
+  readonly incidentDialog = signal<IncidentDialog | null>(null);
+  readonly incidentDialogError = signal('');
   readonly evaluationWindowDays = signal(14);
   readonly savingEvaluationWindow = signal(false);
   readonly foodCategories = signal<FoodCategory[]>([]);
@@ -146,22 +149,47 @@ export class AdminPage {
   }
 
   async updateIncident(incident: FoodShareIncident, status: string): Promise<void> {
-    const publicMessage = window.prompt(status === 'waiting_for_info' ? '¿Qué información necesitas? Este mensaje será visible para quien reportó.' : 'Mensaje visible para la persona que reportó (opcional):');
-    if (publicMessage === null) return;
-    const internalNote = window.prompt('Nota interna del equipo (opcional, solo administración):');
-    if (internalNote === null) return;
-    if (status === 'dismissed' && !window.confirm('¿Cerrar y descartar este reporte?')) return;
-    if (status === 'waiting_for_info' && !publicMessage.trim()) { this.incidentError.set('Escribe la información solicitada antes de cambiar el estado.'); return; }
-    const decision = status === 'resolved' || status === 'dismissed' ? window.prompt('Decisión documentada:') : '';
-    if ((status === 'resolved' || status === 'dismissed') && !decision?.trim()) { this.incidentError.set('La decisión documentada es obligatoria para cerrar el caso.'); return; }
-    const resolutionSummary = status === 'resolved' || status === 'dismissed' ? window.prompt('Resumen de cierre visible para la persona:') : '';
-    if ((status === 'resolved' || status === 'dismissed') && !resolutionSummary?.trim()) { this.incidentError.set('El resumen visible de cierre es obligatorio.'); return; }
-    this.incidentBusy.set(incident.id); this.incidentError.set(''); this.incidentNotice.set('');
+    this.incidentDialogError.set('');
+    this.incidentDialog.set({ mode: 'update', incident, status, publicMessage: '', internalNote: '', decision: '', resolutionSummary: '', moderationReason: '' });
+  }
+
+  setIncidentDialogField(field: keyof IncidentDialog, value: string): void {
+    this.incidentDialog.update((dialog) => dialog ? { ...dialog, [field]: value } : null);
+  }
+
+  closeIncidentDialog(): void {
+    if (this.incidentBusy()) return;
+    this.incidentDialog.set(null);
+    this.incidentDialogError.set('');
+  }
+
+  async saveIncidentDialog(): Promise<void> {
+    const dialog = this.incidentDialog();
+    if (!dialog) return;
+    this.incidentDialogError.set('');
+    if (dialog.mode === 'moderate') {
+      if (dialog.moderationReason.trim().length < 5) { this.incidentDialogError.set('Escribe un motivo de al menos 5 caracteres.'); return; }
+      const id = String(dialog.incident['context_id'] ?? '');
+      this.incidentBusy.set(dialog.incident.id);
+      try {
+        await this.auth.moderateReputation(id, true, dialog.moderationReason.trim());
+        this.incidentNotice.set('El comentario quedó oculto. La puntuación se mantiene sin cambios.');
+        this.incidentDialog.set(null);
+      } catch (error) { this.incidentDialogError.set(error instanceof Error ? error.message : 'No se pudo moderar el comentario.'); }
+      finally { this.incidentBusy.set(null); }
+      return;
+    }
+    if (dialog.status === 'waiting_for_info' && !dialog.publicMessage.trim()) { this.incidentDialogError.set('Escribe la información que necesitas antes de solicitarla.'); return; }
+    const closing = dialog.status === 'resolved' || dialog.status === 'dismissed';
+    if (closing && !dialog.decision.trim()) { this.incidentDialogError.set('La decisión documentada es obligatoria para cerrar el caso.'); return; }
+    if (closing && !dialog.resolutionSummary.trim()) { this.incidentDialogError.set('Escribe un resumen de cierre para la persona que reportó.'); return; }
+    this.incidentBusy.set(dialog.incident.id); this.incidentError.set(''); this.incidentNotice.set('');
     try {
-      await this.auth.updateAdminIncident({ id: incident.id, status, publicMessage, internalNote: internalNote || '', decision: decision || '', resolutionSummary: resolutionSummary || '' });
+      await this.auth.updateAdminIncident({ id: dialog.incident.id, status: dialog.status, publicMessage: dialog.publicMessage.trim(), internalNote: dialog.internalNote.trim(), decision: dialog.decision.trim(), resolutionSummary: dialog.resolutionSummary.trim() });
       this.incidentNotice.set('El caso se actualizó. Se notificó a la persona si agregaste un mensaje visible.');
+      this.incidentDialog.set(null);
       await this.loadIncidents();
-    } catch (error) { this.incidentError.set(error instanceof Error ? error.message : 'No se pudo actualizar el caso.'); }
+    } catch (error) { this.incidentDialogError.set(error instanceof Error ? error.message : 'No se pudo actualizar el caso.'); }
     finally { this.incidentBusy.set(null); }
   }
 
@@ -174,11 +202,8 @@ export class AdminPage {
   async moderateReportedComment(incident: FoodShareIncident): Promise<void> {
     const id = String(incident['context_id'] ?? '');
     if (!id || incident['context_type'] !== 'reputation') return;
-    const reason = window.prompt('Motivo documentado para moderar este comentario:');
-    if (reason === null) return;
-    if (reason.trim().length < 5) { this.incidentError.set('El motivo de moderación debe tener al menos 5 caracteres.'); return; }
-    try { await this.auth.moderateReputation(id, true, reason.trim()); this.incidentNotice.set('El comentario quedó oculto. La puntuación se mantiene sin cambios.'); }
-    catch (error) { this.incidentError.set(error instanceof Error ? error.message : 'No se pudo moderar el comentario.'); }
+    this.incidentDialogError.set('');
+    this.incidentDialog.set({ mode: 'moderate', incident, status: '', publicMessage: '', internalNote: '', decision: '', resolutionSummary: '', moderationReason: '' });
   }
 
   async saveEvaluationWindow(): Promise<void> {
