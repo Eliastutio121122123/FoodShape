@@ -1,5 +1,5 @@
 import { Component, computed, inject, signal } from '@angular/core';
-import { RouterLink } from '@angular/router';
+import { ActivatedRoute, RouterLink } from '@angular/router';
 import { NotificationCenterComponent } from '../../components/notification-center/notification-center.component';
 import { AuthService, BeneficiaryDashboardSnapshot, BeneficiaryDonation, BeneficiaryRequest, VolunteerApplicant, VolunteerOrganizationMember } from '../../services/auth.service';
 
@@ -13,6 +13,7 @@ type BeneficiarySection = 'home' | 'search' | 'requests' | 'history' | 'detail' 
 })
 export class BeneficiaryPage {
   private readonly auth = inject(AuthService);
+  private readonly route = inject(ActivatedRoute);
   readonly data = signal<BeneficiaryDashboardSnapshot | null>(null);
   readonly loading = signal(true);
   readonly error = signal('');
@@ -70,7 +71,11 @@ export class BeneficiaryPage {
   readonly recentRequests = computed(() => (this.data()?.requests ?? []).slice(0, 4));
   readonly canRequest = computed(() => this.data()?.verificationStatus === 'approved' && this.data()?.organizationStatus === 'active');
 
-  constructor() { this.reload(); }
+  constructor() {
+    const section = this.route.snapshot.queryParamMap.get('section');
+    if (section === 'home' || section === 'search' || section === 'requests' || section === 'history' || section === 'volunteers') this.navigateTo(section);
+    this.reload();
+  }
 
   reload(): void {
     this.loading.set(true);

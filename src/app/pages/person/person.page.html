@@ -31,7 +31,7 @@
         @if (loading()) { <div class="empty" role="status">Buscando alimentos disponibles…</div> }
         @else if (error()) { <div class="empty error">{{ error() }} <button type="button" (click)="reload()">Intentar de nuevo</button></div> }
         @else if (foodOffers().length) { <div class="offer-grid">@for (offer of foodOffers(); track offer.id) {
-          <article class="offer-card">
+          <article class="offer-card" [id]="'donation-' + offer.id" [class.notification-target]="notifiedDonationId() === offer.id">
             <div class="food-photo">@if (offer.imageUrl && !failedOfferImages().has(offer.id)) { <img [src]="offer.imageUrl" [alt]="offer.foodName" (error)="handleOfferImageError(offer.id)" /> } @else { <span aria-hidden="true">{{ offer.categoryName.slice(0, 1) }}</span> }<small>Disponible</small></div>
             <div class="offer-body"><span class="tag">{{ offer.categoryName }}</span><h3>{{ offer.foodName }}</h3><p class="food-quantity">{{ offer.quantity }} {{ offer.unit }} disponibles</p>
               <p class="provider">Ofrecida por <strong>{{ offer.organizationName }}</strong></p>

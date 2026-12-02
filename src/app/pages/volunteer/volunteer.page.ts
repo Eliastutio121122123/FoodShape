@@ -1,6 +1,6 @@
 import { Component, computed, inject, OnInit, signal } from '@angular/core';
 import { IonContent } from '@ionic/angular';
-import { Router, RouterLink } from '@angular/router';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { AccountProfile, AuthService, CommunityOrganization, VolunteerDashboardSnapshot, VolunteerDeliveryItem, VolunteerOrganizationApplication } from '../../services/auth.service';
 import { NotificationCenterComponent } from '../../components/notification-center/notification-center.component';
 
@@ -14,6 +14,7 @@ type VolunteerSection = 'dashboard' | 'deliveries' | 'organizations' | 'detail' 
 })
 export class VolunteerPage implements OnInit {
   private readonly router = inject(Router);
+  private readonly route = inject(ActivatedRoute);
   private readonly auth = inject(AuthService);
 
   readonly session = this.auth.session;
@@ -71,6 +72,8 @@ export class VolunteerPage implements OnInit {
   });
 
   ngOnInit(): void {
+    const section = this.route.snapshot.queryParamMap.get('section');
+    if (section === 'deliveries' || section === 'organizations' || section === 'history') this.select(section);
     this.auth.loadAccountProfile().subscribe({
       next: (p) => {
         this.profile.set(p);

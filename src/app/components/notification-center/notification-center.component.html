@@ -16,7 +16,13 @@
           @for (item of notifications(); track item.id) {
             <article [class.unread]="!item.readAt">
               <span class="unread-dot" aria-hidden="true"></span>
-              <div class="notification-copy"><strong>{{ item.title }}</strong><p>{{ item.message }}</p><time>{{ formatDate(item.createdAt) }}</time></div>
+              <div class="notification-copy"><strong>{{ item.title }}</strong><p>{{ item.message }}</p><time>{{ formatDate(item.createdAt) }}</time>
+                <div class="notification-links">
+                  <button type="button" (click)="toggleDetails(item)" [attr.aria-expanded]="detailId() === item.id">{{ detailId() === item.id ? 'Ocultar detalle' : 'Inspeccionar' }}</button>
+                  @if (destination(item); as target) { <button type="button" (click)="openActivity(item)">{{ target.label }} →</button> }
+                </div>
+                @if (detailId() === item.id) { <div class="notification-detail"><strong>Detalle de la notificación</strong><p>{{ item.message }}</p><small>Recibida el {{ formatDate(item.createdAt) }}{{ item.readAt ? ' · Vista el ' + formatDate(item.readAt) : ' · Aún no vista' }}</small></div> }
+              </div>
               <div class="notification-actions">
                 @if (!item.readAt) { <button type="button" (click)="markRead(item)" [disabled]="busyId() === item.id" aria-label="Marcar como vista">✓</button> }
                 <button type="button" class="delete" (click)="remove(item)" [disabled]="busyId() === item.id" aria-label="Borrar notificación">×</button>

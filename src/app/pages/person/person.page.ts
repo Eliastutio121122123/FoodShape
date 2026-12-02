@@ -1,5 +1,5 @@
 import { Component, computed, inject, signal } from '@angular/core';
-import { Router, RouterLink, RouterLinkActive } from '@angular/router';
+import { ActivatedRoute, Router, RouterLink, RouterLinkActive } from '@angular/router';
 import { OrganizationMapComponent } from '../../components/organization-map/organization-map.component';
 import { NotificationCenterComponent } from '../../components/notification-center/notification-center.component';
 import { AuthService, CommunityOrganization, PersonalAidRequest, PersonalFoodOffer } from '../../services/auth.service';
@@ -15,6 +15,7 @@ type PersonSection = 'offers' | 'organizations' | 'join' | 'rations';
 export class PersonPage {
   private readonly auth = inject(AuthService);
   private readonly router = inject(Router);
+  private readonly route = inject(ActivatedRoute);
   readonly section = signal<PersonSection>('offers');
   readonly menuOpen = signal(false);
   readonly organizations = signal<CommunityOrganization[]>([]);
@@ -23,6 +24,7 @@ export class PersonPage {
   readonly directoryView = signal<'list' | 'map'>('list');
   readonly mapLoadError = signal(false);
   readonly foodOffers = signal<PersonalFoodOffer[]>([]);
+  readonly notifiedDonationId = signal<string | null>(null);
   readonly failedOfferImages = signal<Set<string>>(new Set());
   readonly requests = signal<PersonalAidRequest[]>([]);
   readonly fullName = signal('');
@@ -45,6 +47,18 @@ export class PersonPage {
   readonly avatarUrl = this.auth.currentAvatarUrl;
 
   constructor() {
+    const section = this.route.snapshot.queryParamMap.get('section');
+    if (section === 'offers' || section === 'organizations' || section === 'join' || section === 'rations') this.section.set(section);
+    this.notifiedDonationId.set(this.route.snapshot.queryParamMap.get('donation'));
+    this.route.queryParamMap.subscribe((params) => {
+      const donationId = params.get('donation');
+      if (donationId && donationId !== this.notifiedDonationId()) {
+        this.notifiedDonationId.set(donationId);
+        this.section.set('offers');
+        this.cityFilter.set('');
+        this.reload();
+      }
+    });
     this.auth.loadAccountProfile().subscribe({ next: (profile) => this.fullName.set(profile.fullName), error: () => {} });
     this.reload();
   }
@@ -58,7 +72,7 @@ export class PersonPage {
       error: (reason: Error) => { this.error.set(reason.message || 'No pudimos cargar las organizaciones.'); this.loading.set(false); },
     });
     this.auth.loadPersonalFoodOffers(this.cityFilter()).subscribe({
-      next: (items) => this.foodOffers.set(items),
+      next: (items) => { this.foodOffers.set(items); this.scrollToNotifiedDonation(); },
       error: (reason: Error) => { this.error.set(reason.message || 'No pudimos cargar las donaciones.'); this.loading.set(false); },
     });
     this.auth.loadPersonalAidRequests().subscribe({
@@ -67,8 +81,21 @@ export class PersonPage {
     });
   }
 
+  private scrollToNotifiedDonation(): void {
+    const id = this.notifiedDonationId();
+    if (!id) return;
+    window.setTimeout(() => document.getElementById(`donation-${id}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 100);
+  }
+
   setCity(event: Event): void { this.cityFilter.set((event.target as HTMLInputElement).value); }
-  navigateTo(section: PersonSection): void { this.section.set(section); this.menuOpen.set(false); }
+  navigateTo(section: PersonSection): void {
+    this.section.set(section);
+    this.menuOpen.set(false);
+    if (section !== 'offers' && this.notifiedDonationId()) {
+      this.notifiedDonationId.set(null);
+      void this.router.navigate([], { relativeTo: this.route, queryParams: { donation: null }, queryParamsHandling: 'merge', replaceUrl: true });
+    }
+  }
   setDirectoryView(view: 'list' | 'map'): void { this.directoryView.set(view); this.selectedMapOrganization.set(null); if (view === 'map') this.mapLoadError.set(false); }
   selectMapOrganization(id: string): void { this.selectedMapOrganization.set(this.organizations().find((organization) => organization.id === id) ?? null); }
   mapDidFail(): void { this.mapLoadError.set(true); }

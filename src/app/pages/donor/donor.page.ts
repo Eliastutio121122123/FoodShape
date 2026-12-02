@@ -1,7 +1,7 @@
 import { Component, computed, inject, signal } from '@angular/core';
 import { DecimalPipe } from '@angular/common';
 import { IonContent } from '@ionic/angular';
-import { Router, RouterLink } from '@angular/router';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { Observable } from 'rxjs';
 import { AuthService, DonorDashboardSnapshot, DonorDonationCreateOptions, DonorHistorySnapshot, DonorManagementDonation, DonorRequestInboxItem, VolunteerApplicant, VolunteerOrganizationMember } from '../../services/auth.service';
 import { NotificationCenterComponent } from '../../components/notification-center/notification-center.component';
@@ -29,6 +29,7 @@ function localDateTimeValue(value: string): string {
 })
 export class DonorPage {
   private readonly router = inject(Router);
+  private readonly route = inject(ActivatedRoute);
   private readonly auth = inject(AuthService);
   readonly session = this.auth.session;
   readonly avatarUrl = this.auth.currentAvatarUrl;
@@ -120,7 +121,11 @@ export class DonorPage {
   readonly section = signal<DonorSection>('dashboard');
   readonly menuOpen = signal(false);
 
-  constructor() { this.loadDashboard(); }
+  constructor() {
+    const section = this.route.snapshot.queryParamMap.get('section');
+    if (section === 'donations' || section === 'requests' || section === 'volunteers' || section === 'history') this.select(section);
+    else this.loadDashboard();
+  }
 
   select(section: DonorSection): void {
     if (section !== 'edit' && this.editingDonation()) this.resetDonationForm();

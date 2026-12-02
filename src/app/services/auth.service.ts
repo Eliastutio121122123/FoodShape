@@ -333,6 +333,7 @@ export class AuthService {
   private readonly supabase: SupabaseClient = createClient(environment.supabaseUrl, environment.supabasePublishableKey);
   private readonly sessionState = signal<AuthSession | null>(null);
   private readonly notificationWelcomeByUser = new Map<string, Promise<void>>();
+  private readonly personDonationSyncByUser = new Map<string, Promise<void>>();
   private restoringSession: Promise<void> | null = null;
   private readonly applicationsState = signal<readonly OrganizationApplication[]>([]);
   private readonly currentAvatarState = signal<string | null>(null);
@@ -343,10 +344,11 @@ export class AuthService {
   readonly currentRole = computed(() => this.sessionState()?.role ?? null);
   readonly isAuthenticated = computed(() => this.sessionState() !== null);
 
-  async loadNotifications(): Promise<{ id: string; title: string; message: string; createdAt: string; readAt: string | null }[]> {
+  async loadNotifications(): Promise<{ id: string; title: string; message: string; createdAt: string; readAt: string | null; relatedDonationId: string | null }[]> {
     const { data: { user }, error: userError } = await this.supabase.auth.getUser();
     if (userError || !user) throw userError ?? new Error('Inicia sesión para consultar tus notificaciones.');
     await this.ensureWelcomeNotification(user.id);
+    await this.syncPersonDonationNotifications(user.id);
     const pageSize = 500;
     const allRows: { id: string; title: string; message: string; created_at: string; read_at: string | null }[] = [];
     for (let start = 0; ; start += pageSize) {
@@ -357,9 +359,90 @@ export class AuthService {
       allRows.push(...(data ?? []));
       if (!data || data.length < pageSize) break;
     }
-    return allRows.map((row) => ({ id: row.id, title: row.title, message: row.message, createdAt: row.created_at, readAt: row.read_at }));
+    const decodeEscapedUnicode = (value: string) => value.replace(/\\u([0-9a-f]{4})/gi, (_match, hex: string) => String.fromCharCode(Number.parseInt(hex, 16)));
+    const donationNotices = allRows.filter((row) => decodeEscapedUnicode(row.title) === 'Nueva donación disponible');
+    const donationIds = new Map<string, string>();
+    for (const row of donationNotices) {
+      const id = row.message.match(/\[\[donation:([0-9a-f-]{36})\]\]/i)?.[1];
+      if (id) donationIds.set(row.id, id);
+    }
+    const unresolved = donationNotices.filter((row) => !donationIds.has(row.id));
+    const timestamps = [...new Set(unresolved.map((row) => row.created_at))];
+    for (let offset = 0; offset < timestamps.length; offset += 100) {
+      const { data, error } = await this.supabase.from('donations')
+        .select('id, food_name, quantity, unit, city, created_at').eq('status', 'available').eq('is_visible', true)
+        .gt('available_quantity', 0).gt('expires_at', new Date().toISOString())
+        .in('created_at', timestamps.slice(offset, offset + 100));
+      if (error) throw error;
+      for (const row of data ?? []) {
+        const expected = `${row.food_name} (${row.quantity} ${row.unit}) en ${row.city}.`;
+        const notice = unresolved.find((item) => Date.parse(item.created_at) === Date.parse(row.created_at) && decodeEscapedUnicode(item.message).includes(expected));
+        if (notice) donationIds.set(notice.id, row.id);
+      }
+    }
+    return allRows.map((row) => ({
+      id: row.id, title: decodeEscapedUnicode(row.title),
+      message: decodeEscapedUnicode(row.message).replace(/\s*\[\[donation:[0-9a-f-]{36}\]\]\s*/ig, '').trim(),
+      createdAt: row.created_at, readAt: row.read_at, relatedDonationId: donationIds.get(row.id) ?? null,
+    }));
   }
 
+
+  private async syncPersonDonationNotifications(userId: string): Promise<void> {
+    const pending = this.personDonationSyncByUser.get(userId);
+    if (pending) return pending;
+    const task = (async () => {
+      const { data: profile, error: profileError } = await this.supabase.from('profiles')
+        .select('role, status, created_at').eq('id', userId).maybeSingle();
+      if (profileError) throw profileError;
+      if (profile?.role !== 'person' || profile.status !== 'active') return;
+
+      const cursorKey = `foodshare_person_donation_notification_cursor_${userId}`;
+      const now = new Date();
+      let cursor = profile.created_at;
+      try { cursor = localStorage.getItem(cursorKey) || cursor; } catch {}
+      const rows: { id: string; food_name: string; quantity: number; unit: string; city: string; created_at: string; organizations: { name: string } | { name: string }[] | null }[] = [];
+      const pageSize = 500;
+      for (let offset = 0; ; offset += pageSize) {
+        const { data, error } = await this.supabase.from('donations')
+          .select('id, food_name, quantity, unit, city, created_at, organizations!inner(name)')
+          .eq('status', 'available').eq('is_visible', true).gt('available_quantity', 0)
+          .gt('expires_at', now.toISOString()).gt('created_at', cursor).lte('created_at', now.toISOString())
+          .order('created_at', { ascending: true }).range(offset, offset + pageSize - 1);
+        if (error) throw error;
+        const page = (data ?? []) as typeof rows;
+        rows.push(...page);
+        if (page.length < pageSize) break;
+      }
+
+      const existingMessages = new Set<string>();
+      for (let offset = 0; ; offset += pageSize) {
+        const { data, error } = await this.supabase.from('notifications').select('message, created_at')
+          .eq('user_id', userId).eq('title', 'Nueva donación disponible')
+          .order('created_at', { ascending: false }).range(offset, offset + pageSize - 1);
+        if (error) throw error;
+        const page = data ?? [];
+        for (const item of page) existingMessages.add(`${item.message.replace(/\s*\[\[donation:[0-9a-f-]{36}\]\]\s*/ig, '').trim()}|${item.created_at}`);
+        if (page.length < pageSize) break;
+      }
+
+      const notices = rows.flatMap((row) => {
+        const organization = Array.isArray(row.organizations) ? row.organizations[0] : row.organizations;
+        const message = `${organization?.name ?? 'Una organización'} publicó ${row.food_name} (${row.quantity} ${row.unit}) en ${row.city}. Revisa Comida disponible para solicitarla.`;
+        const key = `${message}|${row.created_at}`;
+        if (existingMessages.has(key)) return [];
+        existingMessages.add(key);
+        return [{ user_id: userId, title: 'Nueva donación disponible', message: `${message} [[donation:${row.id}]]`, created_at: row.created_at }];
+      });
+      if (notices.length) {
+        const { error } = await this.supabase.from('notifications').insert(notices);
+        if (error) throw error;
+      }
+      try { localStorage.setItem(cursorKey, now.toISOString()); } catch {}
+    })();
+    this.personDonationSyncByUser.set(userId, task);
+    try { await task; } catch (error) { this.personDonationSyncByUser.delete(userId); throw error; }
+  }
 
   private async ensureWelcomeNotification(userId: string): Promise<void> {
     const pending = this.notificationWelcomeByUser.get(userId);
