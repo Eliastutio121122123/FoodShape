@@ -219,7 +219,10 @@ export class AdminPage {
   }
 
   incidentStatusLabel(rawStatus: unknown): string { const status = String(rawStatus ?? ''); return ({ submitted: 'Recibido', open: 'Recibido', in_review: 'En revisión', waiting_for_info: 'Espera información', resolved: 'Resuelto', dismissed: 'Descartado' } as Record<string,string>)[status] ?? status; }
-  incidentShortId(incident: FoodShareIncident): string { return String(incident['id'] ?? '').slice(0,8); }
+  incidentTitle(rawCategory: unknown): string {
+    const category = String(rawCategory ?? 'other');
+    return ({ delivery: 'Problema con una entrega', food_safety: 'Reporte de seguridad alimentaria', harassment: 'Reporte de conducta inapropiada', fraud: 'Reporte de posible fraude', abuse: 'Reporte de abuso', profile: 'Problema relacionado con un perfil', other: 'Reporte de otro problema' } as Record<string,string>)[category] ?? 'Reporte recibido';
+  }
   incidentCreatedAt(incident: FoodShareIncident): string { return String(incident['created_at'] ?? ''); }
   incidentCategoryLabel(rawCategory: unknown): string { const category = String(rawCategory ?? ''); return ({ delivery: 'Entrega', food_safety: 'Seguridad alimentaria', harassment: 'Acoso', fraud: 'Fraude', abuse: 'Abuso', profile: 'Perfil', other: 'Otro' } as Record<string,string>)[category] ?? category; }
   incidentContextLabel(rawContext: unknown): string { const context = String(rawContext ?? 'general'); return ({ delivery: 'Entrega', donation: 'Donación', donation_request: 'Solicitud', profile: 'Perfil de usuario', organization: 'Organización', conversation: 'Conversación', reputation: 'Evaluación', general: 'Reporte general', request: 'Solicitud' } as Record<string,string>)[context] ?? 'Reporte general'; }
