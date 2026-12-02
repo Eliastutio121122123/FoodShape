@@ -94,3 +94,32 @@ body { font-family: 'Poppins', Arial, sans-serif; }
 .organization-card strong{color:#193d2e}
 
 .report-context-link{display:inline-flex;align-items:center;gap:5px;color:#1c7548;font-size:12px;font-weight:650;text-decoration:none}.report-context-link:hover{text-decoration:underline}.report-context-link:focus-visible{outline:3px solid #f89a3b;outline-offset:3px;border-radius:4px}
+
+/* Keep side navigation scrollable without the oversized browser scrollbar gutter. */
+.admin-shell .sidebar,.donor-shell .sidebar,.volunteer-shell .sidebar,.person-app .sidebar,.beneficiary-app .sidebar{scrollbar-width:none;overscroll-behavior:contain}
+.admin-shell .sidebar::-webkit-scrollbar,.donor-shell .sidebar::-webkit-scrollbar,.volunteer-shell .sidebar::-webkit-scrollbar,.person-app .sidebar::-webkit-scrollbar,.beneficiary-app .sidebar::-webkit-scrollbar{display:none;width:0;height:0}
+.admin-shell.admin-shell .sidebar,.donor-shell.donor-shell .sidebar,.volunteer-shell.volunteer-shell .sidebar{height:100dvh;max-height:100dvh;overflow-x:hidden;overflow-y:auto}
+.admin-shell.admin-shell .sidebar{top:0;bottom:auto;overscroll-behavior:contain}
+.admin-shell.admin-shell .bottom-grid{grid-template-columns:minmax(0,1fr) 300px;align-items:stretch;gap:18px;margin-top:18px}
+.admin-shell.admin-shell .activity-card{min-width:0;min-height:255px;padding:22px}
+.admin-shell.admin-shell .activity-card header{padding-bottom:15px;border-bottom:1px solid #edf1eb}
+.admin-shell.admin-shell .activity-card h2{font-size:20px}
+.admin-shell.admin-shell .activity{gap:0;margin-top:4px}
+.admin-shell.admin-shell .activity-entry{display:grid;grid-template-columns:36px minmax(0,1fr) auto;align-items:center;gap:12px;padding:13px 2px;border-bottom:1px solid #f0f3ef}
+.admin-shell.admin-shell .activity-entry:last-child{border-bottom:0}
+.admin-shell.admin-shell .activity-entry .act-icon{width:34px;height:34px;border-radius:11px;font-size:14px}
+.admin-shell.admin-shell .activity-entry>div{min-width:0}
+.admin-shell.admin-shell .activity-entry>div>strong{display:block;overflow:hidden;color:#365441;font-size:12px;text-overflow:ellipsis;white-space:nowrap}
+.admin-shell.admin-shell .activity-entry>div p{display:block;margin:4px 0 2px;color:#78867d;font-size:11px}
+.admin-shell.admin-shell .activity-entry>div p b{color:#34523e}
+.admin-shell.admin-shell .activity-entry>div small{color:#99a49d;font-size:10px}
+.admin-shell.admin-shell .activity-entry time{color:#89968d;font-size:10px;white-space:nowrap}
+.admin-shell.admin-shell .pending-card{padding:22px;border:1px solid #f0e8d5}
+.admin-shell.admin-shell .pending-card .eyebrow{color:#a98543}
+.admin-shell.admin-shell .pending-card h2{font-size:18px;line-height:1.35}
+.admin-shell.admin-shell .pending-card>div{align-items:flex-start;gap:12px}
+.admin-shell.admin-shell .pending-card strong{font-size:38px;line-height:1}
+.admin-shell.admin-shell .pending-card p{font-size:11px;line-height:1.55}
+.admin-shell.admin-shell .pending-card button{padding:8px 10px;border:1px solid #eadbb9;border-radius:8px;background:#fffaf0;font-size:10px}
+@media(max-width:899px){.admin-shell.admin-shell .sidebar{top:0;bottom:auto;height:100dvh;max-height:100dvh}.admin-shell.admin-shell .bottom-grid{grid-template-columns:1fr}.admin-shell.admin-shell .activity-card{min-height:0}}
+@media(max-width:560px){.admin-shell.admin-shell .activity-card,.admin-shell.admin-shell .pending-card{padding:16px}.admin-shell.admin-shell .activity-entry{grid-template-columns:32px minmax(0,1fr);gap:10px}.admin-shell.admin-shell .activity-entry time{grid-column:2}.admin-shell.admin-shell .activity-entry .act-icon{width:30px;height:30px}.admin-shell.admin-shell .activity-entry>div>strong{font-size:11px}}
