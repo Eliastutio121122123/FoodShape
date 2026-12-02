@@ -19,6 +19,7 @@ export class PersonPage {
   readonly section = signal<PersonSection>('offers');
   readonly menuOpen = signal(false);
   readonly organizations = signal<CommunityOrganization[]>([]);
+  readonly failedOrganizationImages = signal<Set<string>>(new Set());
   readonly selectedOrganization = signal<CommunityOrganization | null>(null);
   readonly selectedMapOrganization = signal<CommunityOrganization | null>(null);
   readonly directoryView = signal<'list' | 'map'>('list');
@@ -98,6 +99,7 @@ export class PersonPage {
   }
   setDirectoryView(view: 'list' | 'map'): void { this.directoryView.set(view); this.selectedMapOrganization.set(null); if (view === 'map') this.mapLoadError.set(false); }
   selectMapOrganization(id: string): void { this.selectedMapOrganization.set(this.organizations().find((organization) => organization.id === id) ?? null); }
+  handleOrganizationImageError(id: string): void { this.failedOrganizationImages.update((failed) => new Set(failed).add(id)); }
   mapDidFail(): void { this.mapLoadError.set(true); }
   toggleMenu(): void { this.menuOpen.update((open) => !open); }
   handleOfferImageError(id: string): void { this.failedOfferImages.update((current) => new Set(current).add(id)); }

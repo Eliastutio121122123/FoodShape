@@ -230,7 +230,7 @@ export interface BeneficiaryDashboardSnapshot {
 export interface CommunityOrganization {
   id: string; name: string; organizationType: 'donor' | 'beneficiary'; profileType: string | null;
   address: string; city: string; phone: string; latitude: number | null; longitude: number | null;
-  locationPrecision: 'address' | 'city' | 'unknown';
+  locationPrecision: 'address' | 'city' | 'unknown'; imageUrl: string | null;
 }
 export interface VolunteerOrganizationApplication {
   id: string;
@@ -1075,23 +1075,24 @@ export class AuthService {
       const { data: { user }, error: userError } = await this.supabase.auth.getUser();
       if (userError || !user) throw userError ?? new Error('Inicia sesión para consultar organizaciones.');
       const needle = city.trim().toLocaleLowerCase();
-      return (await this.fetchOrganizationDirectory('get_person_organization_map_directory'))
+      return (await this.fetchOrganizationDirectory('get_person_organization_directory_with_photos'))
         .filter((item) => !needle || item.city.toLocaleLowerCase().includes(needle));
     })());
   }
 
   private async fetchOrganizationDirectory(
-    rpcName: 'get_person_organization_map_directory' | 'get_volunteer_organization_directory',
+    rpcName: 'get_person_organization_directory_with_photos' | 'get_volunteer_organization_directory',
   ): Promise<CommunityOrganization[]> {
     const { data, error } = await this.supabase.rpc(rpcName);
     if (error) throw error;
-    const rows = (data ?? []) as { id: string; name: string; organization_type: 'donor' | 'beneficiary'; profile_type: string | null;
+    const rows = (data ?? []) as { id: string; name: string; organization_type: 'donor' | 'beneficiary'; profile_type: string | null; avatar_path?: string | null;
       address: string; city: string; phone: string; latitude: number | string | null; longitude: number | string | null;
       location_precision: 'address' | 'city' | 'unknown' }[];
     return rows.map((item) => ({ id: item.id, name: item.name, organizationType: item.organization_type, profileType: item.profile_type,
       address: item.address, city: item.city, phone: item.phone,
       latitude: item.latitude === null ? null : Number(item.latitude), longitude: item.longitude === null ? null : Number(item.longitude),
-      locationPrecision: item.location_precision }));
+      locationPrecision: item.location_precision,
+      imageUrl: item.avatar_path ? this.supabase.storage.from('foodshare-avatars').getPublicUrl(item.avatar_path).data.publicUrl : null }));
   }
 
   loadVolunteerOrganizations(): Observable<{ organizations: CommunityOrganization[]; applications: VolunteerOrganizationApplication[] }> {
