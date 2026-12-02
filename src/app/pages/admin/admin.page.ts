@@ -32,6 +32,7 @@ export class AdminPage {
   readonly reportError = signal('');
   readonly reportPeriod = signal<'month' | 'quarter' | 'halfYear' | 'year'>('month');
   readonly incidents = signal<FoodShareIncident[]>([]);
+  readonly pendingIncidentCount = signal(0);
   readonly incidentStatusFilter = signal('');
   readonly incidentCategoryFilter = signal('');
   readonly incidentFromFilter = signal('');
@@ -147,7 +148,7 @@ export class AdminPage {
 
   async loadIncidents(): Promise<void> {
     this.incidentLoading.set(true); this.incidentError.set('');
-    try { const [incidents, days] = await Promise.all([this.auth.loadAdminIncidents({ status: this.incidentStatusFilter(), category: this.incidentCategoryFilter(), from: this.incidentFromFilter() ? new Date(`${this.incidentFromFilter()}T00:00:00`).toISOString() : '', to: this.incidentToFilter() ? new Date(`${this.incidentToFilter()}T23:59:59.999`).toISOString() : '' }), this.auth.loadReputationEvaluationWindow()]); this.incidents.set(incidents); this.evaluationWindowDays.set(days); }
+    try { const [incidents, allIncidents, days] = await Promise.all([this.auth.loadAdminIncidents({ status: this.incidentStatusFilter(), category: this.incidentCategoryFilter(), from: this.incidentFromFilter() ? new Date(`${this.incidentFromFilter()}T00:00:00`).toISOString() : '', to: this.incidentToFilter() ? new Date(`${this.incidentToFilter()}T23:59:59.999`).toISOString() : '' }), this.auth.loadAdminIncidents(), this.auth.loadReputationEvaluationWindow()]); this.incidents.set(incidents); this.pendingIncidentCount.set(allIncidents.filter((incident) => ['submitted', 'open', 'in_review', 'waiting_for_info'].includes(String(incident.status))).length); this.evaluationWindowDays.set(days); }
     catch (error) { this.incidentError.set(error instanceof Error ? error.message : 'No se pudieron cargar las incidencias.'); }
     finally { this.incidentLoading.set(false); }
   }
