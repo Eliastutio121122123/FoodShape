@@ -9,6 +9,7 @@ import { AccountProfile, AdminDashboardSnapshot, AdminReportSnapshot, AdminUser,
 type AdminSection = 'dashboard' | 'users' | 'organizations' | 'bans' | 'catalogs' | 'reports' | 'incidents' | 'settings';
 type SettingsSubsection = null | 'account' | 'notifications' | 'locale' | 'security';
 type Confirmation = { message: string; acceptLabel: string; execute: () => void };
+type BanReasonDialog = { key: string; prompt: string; save: (reason: string) => void };
 type IncidentDialog = { mode: 'update' | 'moderate'; incident: FoodShareIncident; status: string; publicMessage: string; internalNote: string; decision: string; resolutionSummary: string; moderationReason: string };
 
 @Component({
@@ -100,6 +101,9 @@ export class AdminPage {
   readonly actionError = signal('');
   readonly inspection = signal<{ title: string; details: string[] } | null>(null);
   readonly confirmation = signal<Confirmation | null>(null);
+  readonly banReasonDialog = signal<BanReasonDialog | null>(null);
+  readonly banReason = signal('');
+  readonly banReasonError = signal('');
   readonly visibleOrganizations = computed(() => {
     const search = this.organizationSearch().trim().toLocaleLowerCase();
     return this.organizations().filter((organization) => organization.status === this.organizationTab()
@@ -680,7 +684,7 @@ export class AdminPage {
     const banned = user.status !== 'inactive';
     this.confirmation.set({
       message: `${banned ? '¿Banear' : '¿Desbanear'} a ${user.fullName}?`, acceptLabel: banned ? 'Banear' : 'Desbanear',
-      execute: () => { const reason = window.prompt('Motivo obligatorio para la bitácora administrativa (mínimo 10 caracteres):'); if (reason === null) return; if (reason.trim().length < 10) { window.alert('Escribe un motivo de al menos 10 caracteres.'); return; } this.updateAction(`user:${user.id}`, this.auth.setUserBanned(user.id, banned, reason.trim()), () => this.users.update((items) => items.map((item) => item.id === user.id ? { ...item, status: banned ? 'inactive' : 'active' } : item))); },
+      execute: () => this.openBanReasonDialog(`user:${user.id}`, `Motivo para ${banned ? 'banear' : 'desbanear'} a ${user.fullName}`, (reason) => this.updateAction(`user:${user.id}`, this.auth.setUserBanned(user.id, banned, reason), () => this.users.update((items) => items.map((item) => item.id === user.id ? { ...item, status: banned ? 'inactive' : 'active' } : item)))),
     });
   }
 
@@ -688,8 +692,25 @@ export class AdminPage {
     const banned = organization.accountStatus !== 'inactive';
     this.confirmation.set({
       message: `${banned ? '¿Banear' : '¿Desbanear'} a ${organization.organizationName}?`, acceptLabel: banned ? 'Banear' : 'Desbanear',
-      execute: () => { const reason = window.prompt('Motivo obligatorio para la bitácora administrativa (mínimo 10 caracteres):'); if (reason === null) return; if (reason.trim().length < 10) { window.alert('Escribe un motivo de al menos 10 caracteres.'); return; } this.updateAction(`organization:${organization.id}`, this.auth.setOrganizationBanned(organization.id, banned, reason.trim()), () => this.organizations.update((items) => items.map((item) => item.id === organization.id ? { ...item, accountStatus: banned ? 'inactive' : 'active' } : item))); },
+      execute: () => this.openBanReasonDialog(`organization:${organization.id}`, `Motivo para ${banned ? 'banear' : 'desbanear'} a ${organization.organizationName}`, (reason) => this.updateAction(`organization:${organization.id}`, this.auth.setOrganizationBanned(organization.id, banned, reason), () => this.organizations.update((items) => items.map((item) => item.id === organization.id ? { ...item, accountStatus: banned ? 'inactive' : 'active' } : item)))),
     });
+  }
+
+  private openBanReasonDialog(key: string, prompt: string, save: (reason: string) => void): void {
+    this.banReason.set('');
+    this.banReasonError.set('');
+    this.banReasonDialog.set({ key, prompt, save });
+  }
+
+  cancelBanReason(): void { this.banReasonDialog.set(null); this.banReasonError.set(''); }
+
+  saveBanReason(): void {
+    const dialog = this.banReasonDialog();
+    const reason = this.banReason().trim();
+    if (!dialog) return;
+    if (reason.length < 10) { this.banReasonError.set('Escribe un motivo de al menos 10 caracteres.'); return; }
+    this.banReasonDialog.set(null);
+    dialog.save(reason);
   }
 
   deleteUser(user: AdminUser): void {
