@@ -1,8 +1,8 @@
 import type { CapacitorConfig } from '@capacitor/cli';
 
 const config: CapacitorConfig = {
-  appId: 'io.ionic.starter',
-  appName: 'foodshape',
+  appId: 'com.foodshare.app',
+  appName: 'FoodShare',
   webDir: 'www'
 };
 
