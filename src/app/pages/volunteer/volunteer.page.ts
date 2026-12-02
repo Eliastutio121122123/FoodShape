@@ -2,6 +2,7 @@ import { Component, computed, inject, OnInit, signal } from '@angular/core';
 import { IonContent } from '@ionic/angular';
 import { Router, RouterLink } from '@angular/router';
 import { AccountProfile, AuthService, CommunityOrganization, VolunteerDashboardSnapshot, VolunteerDeliveryItem, VolunteerOrganizationApplication } from '../../services/auth.service';
+import { NotificationCenterComponent } from '../../components/notification-center/notification-center.component';
 
 type VolunteerSection = 'dashboard' | 'deliveries' | 'organizations' | 'detail' | 'update' | 'history';
 
@@ -9,7 +10,7 @@ type VolunteerSection = 'dashboard' | 'deliveries' | 'organizations' | 'detail' 
   selector: 'app-volunteer',
   templateUrl: './volunteer.page.html',
   styleUrls: ['./volunteer.page.scss'],
-  imports: [IonContent, RouterLink],
+  imports: [IonContent, RouterLink, NotificationCenterComponent],
 })
 export class VolunteerPage implements OnInit {
   private readonly router = inject(Router);

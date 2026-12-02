@@ -1,5 +1,6 @@
 import { Component, computed, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
+import { NotificationCenterComponent } from '../../components/notification-center/notification-center.component';
 import { AuthService, BeneficiaryDashboardSnapshot, BeneficiaryDonation, BeneficiaryRequest, VolunteerApplicant, VolunteerOrganizationMember } from '../../services/auth.service';
 
 type BeneficiarySection = 'home' | 'search' | 'requests' | 'history' | 'detail' | 'volunteers';
@@ -8,7 +9,7 @@ type BeneficiarySection = 'home' | 'search' | 'requests' | 'history' | 'detail' 
   selector: 'app-beneficiary',
   templateUrl: './beneficiary.page.html',
   styleUrls: ['./beneficiary.page.scss'],
-  imports: [RouterLink],
+  imports: [RouterLink, NotificationCenterComponent],
 })
 export class BeneficiaryPage {
   private readonly auth = inject(AuthService);
@@ -19,7 +20,6 @@ export class BeneficiaryPage {
   readonly query = signal('');
   readonly selectedCategory = signal('Todas');
   readonly sortMode = signal<'recent' | 'expiry' | 'quantity'>('recent');
-  readonly notificationsOpen = signal(false);
   readonly failedDonationImages = signal<ReadonlySet<string>>(new Set());
   readonly selectedDonation = signal<BeneficiaryDonation | null>(null);
   readonly requestQuantity = signal(1);
@@ -68,7 +68,6 @@ export class BeneficiaryPage {
   ));
   readonly completedRequests = computed(() => (this.data()?.requests ?? []).filter((request) => Boolean(request.receivedConfirmedAt)));
   readonly recentRequests = computed(() => (this.data()?.requests ?? []).slice(0, 4));
-  readonly unreadCount = computed(() => (this.data()?.notifications ?? []).filter((notification) => !notification.read).length);
   readonly canRequest = computed(() => this.data()?.verificationStatus === 'approved' && this.data()?.organizationStatus === 'active');
 
   constructor() { this.reload(); }
@@ -257,7 +256,6 @@ export class BeneficiaryPage {
     return [address.trim(), city.trim()].filter(Boolean).join(', ');
   }
 
-  toggleNotifications(): void { this.notificationsOpen.update((open) => !open); }
   handleDonationImageError(donationId: string): void {
     this.failedDonationImages.update((current) => new Set(current).add(donationId));
   }

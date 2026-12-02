@@ -1,6 +1,7 @@
 import { Component, computed, inject, signal } from '@angular/core';
 import { Router, RouterLink, RouterLinkActive } from '@angular/router';
 import { OrganizationMapComponent } from '../../components/organization-map/organization-map.component';
+import { NotificationCenterComponent } from '../../components/notification-center/notification-center.component';
 import { AuthService, CommunityOrganization, PersonalAidRequest, PersonalFoodOffer } from '../../services/auth.service';
 
 type PersonSection = 'offers' | 'organizations' | 'join' | 'rations';
@@ -9,7 +10,7 @@ type PersonSection = 'offers' | 'organizations' | 'join' | 'rations';
   selector: 'app-person',
   templateUrl: './person.page.html',
   styleUrls: ['./person.page.scss'],
-  imports: [RouterLink, RouterLinkActive, OrganizationMapComponent],
+  imports: [RouterLink, RouterLinkActive, OrganizationMapComponent, NotificationCenterComponent],
 })
 export class PersonPage {
   private readonly auth = inject(AuthService);

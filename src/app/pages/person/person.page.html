@@ -3,7 +3,7 @@
     <button class="menu-toggle" type="button" (click)="toggleMenu()" [attr.aria-expanded]="menuOpen()" aria-label="Abrir navegación">☰</button>
     <a class="brand" routerLink="/app/person" aria-label="FoodShare inicio"><img class="brand-logo" src="assets/foodshare-logo.png" alt="FoodShare" /></a>
     <span class="header-role">Panel de personas necesitadas</span>
-    <a class="header-profile" routerLink="/app/profile">@if (avatarUrl()) { <img [src]="avatarUrl()" alt="" /> } @else { <span>{{ initials() }}</span> }<b>Mi perfil</b></a>
+    <app-notification-center /><a class="header-profile" routerLink="/app/profile">@if (avatarUrl()) { <img [src]="avatarUrl()" alt="" /> } @else { <span>{{ initials() }}</span> }<b>Mi perfil</b></a>
   </header>
   @if (menuOpen()) { <button class="menu-backdrop" type="button" aria-label="Cerrar navegación" (click)="menuOpen.set(false)"></button> }
   <div class="person-layout">

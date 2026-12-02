@@ -23,7 +23,8 @@ export interface OrganizationCategory { id: string; organizationType: 'donor' | 
 export interface OrganizationApplication {
   id: string; email: string; role: Extract<AppRole, 'donor' | 'beneficiary'>;
   organizationName: string; rnc: string; phone: string; address: string; city: string;
-  representativeName: string; profileType?: string; status: OrganizationApplicationStatus; submittedAt: string;
+  representativeName: string; profileType?: string; status: OrganizationApplicationStatus;
+  accountStatus: 'active' | 'inactive'; submittedAt: string;
 }
 export interface AdminUser {
   id: string; email: string; fullName: string; role: AppRole; status: string;
@@ -40,7 +41,8 @@ export interface AdminDashboardSnapshot {
   monthlyDonations: { label: string; kilograms: number; height: number }[];
   recentDonations: { id: string; foodName: string; quantity: number; unit: string; donorName: string; createdAt: string }[];
 }
-export interface AdminReportDonation { id: string; foodName: string; categoryName: string; quantity: number; unit: string; status: string; createdAt: string; donorOrganizationId: string; }
+export interface AdminReportDonation { id: string; foodName: string; categoryName: string; quantity: number; unit: string; status: string; createdAt: string; donorOrganizationId: string; donorName?: string; deliveredAt?: string | null; }
+export interface AdminReportDelivery { id: string; foodName: string; donorName: string; quantity: number; unit: string; status: string; deliveredAt: string; }
 export type VolunteerDeliveryStatus = 'pending' | 'assigned' | 'pickup_in_progress' | 'picked_up' | 'delivered' | 'cancelled';
 export interface VolunteerDeliveryItem {
   id: string;
@@ -224,7 +226,6 @@ export interface BeneficiaryDashboardSnapshot {
   donations: BeneficiaryDonation[];
   requests: BeneficiaryRequest[];
   receivedByUnitThisMonth: { unit: string; quantity: number }[];
-  notifications: { id: string; title: string; message: string; createdAt: string; read: boolean }[];
 }
 export interface CommunityOrganization {
   id: string; name: string; organizationType: 'donor' | 'beneficiary'; profileType: string | null;
@@ -291,6 +292,7 @@ export interface AdminReportSnapshot {
   donationCount: number; estimatedKilograms: number; participatingDonors: number; completedDeliveries: number;
   categoryBreakdown: { name: string; donationCount: number; estimatedKilograms: number; percent: number }[];
   donations: AdminReportDonation[];
+  deliveries: AdminReportDelivery[];
 }
 export interface AccountProfile {
   id: string;
@@ -330,6 +332,7 @@ export class AuthService {
   private readonly mapServices = inject(MapServicesService);
   private readonly supabase: SupabaseClient = createClient(environment.supabaseUrl, environment.supabasePublishableKey);
   private readonly sessionState = signal<AuthSession | null>(null);
+  private readonly notificationWelcomeByUser = new Map<string, Promise<void>>();
   private restoringSession: Promise<void> | null = null;
   private readonly applicationsState = signal<readonly OrganizationApplication[]>([]);
   private readonly currentAvatarState = signal<string | null>(null);
@@ -339,6 +342,81 @@ export class AuthService {
   readonly pendingOrganizations = computed(() => this.applicationsState().filter((application) => application.status === 'pending'));
   readonly currentRole = computed(() => this.sessionState()?.role ?? null);
   readonly isAuthenticated = computed(() => this.sessionState() !== null);
+
+  async loadNotifications(): Promise<{ id: string; title: string; message: string; createdAt: string; readAt: string | null }[]> {
+    const { data: { user }, error: userError } = await this.supabase.auth.getUser();
+    if (userError || !user) throw userError ?? new Error('Inicia sesión para consultar tus notificaciones.');
+    await this.ensureWelcomeNotification(user.id);
+    const pageSize = 500;
+    const allRows: { id: string; title: string; message: string; created_at: string; read_at: string | null }[] = [];
+    for (let start = 0; ; start += pageSize) {
+      const { data, error } = await this.supabase.from('notifications')
+        .select('id, title, message, created_at, read_at').eq('user_id', user.id).lte('created_at', new Date().toISOString())
+        .order('created_at', { ascending: false }).range(start, start + pageSize - 1);
+      if (error) throw error;
+      allRows.push(...(data ?? []));
+      if (!data || data.length < pageSize) break;
+    }
+    return allRows.map((row) => ({ id: row.id, title: row.title, message: row.message, createdAt: row.created_at, readAt: row.read_at }));
+  }
+
+
+  private async ensureWelcomeNotification(userId: string): Promise<void> {
+    const pending = this.notificationWelcomeByUser.get(userId);
+    if (pending) return pending;
+    const task = (async () => {
+      const marker = `foodshare_welcome_notification_${userId}`;
+      try { if (localStorage.getItem(marker) === '1') return; } catch {}
+      const { data: existing, error: existingError } = await this.supabase.from('notifications')
+        .select('id').eq('user_id', userId).eq('title', 'Bienvenido a FoodShare').limit(1);
+      if (existingError) throw existingError;
+      if (existing?.length) { try { localStorage.setItem(marker, '1'); } catch {} return; }
+
+      const { data: profile, error: profileError } = await this.supabase.from('profiles').select('role')
+        .eq('id', userId).maybeSingle();
+      if (profileError) throw profileError;
+      let message = 'Tu bandeja de FoodShare est\u00e1 lista. Aqu\u00ed ver\u00e1s novedades importantes de tu cuenta y de las personas con las que colaboras.';
+      if (profile?.role === 'person') {
+        const { count, error: donationsError } = await this.supabase.from('donations').select('id', { count: 'exact', head: true })
+          .eq('status', 'available').eq('is_visible', true).gt('available_quantity', 0).gt('expires_at', new Date().toISOString());
+        if (donationsError) throw donationsError;
+        const donationCount = count ?? 0;
+        message = donationCount > 0
+          ? `Te damos la bienvenida a FoodShare. Hay ${donationCount} ${donationCount === 1 ? 'donaci\u00f3n disponible' : 'donaciones disponibles'} ahora. Entra en \"Comida disponible\" para verlas; aqu\u00ed recibir\u00e1s avisos cuando se publiquen nuevas.`
+          : 'Te damos la bienvenida a FoodShare. Aqu\u00ed recibir\u00e1s avisos cuando se publiquen nuevas donaciones. Revisa \"Comida disponible\" para ver las ofertas actuales.';
+      }
+      const { error: insertError } = await this.supabase.from('notifications').insert({
+        user_id: userId, title: 'Bienvenido a FoodShare', message,
+      });
+      if (insertError) throw insertError;
+      try { localStorage.setItem(marker, '1'); } catch {}
+    })();
+    this.notificationWelcomeByUser.set(userId, task);
+    try { await task; } catch (error) { this.notificationWelcomeByUser.delete(userId); throw error; }
+  }
+
+  async markNotificationRead(id: string): Promise<void> {
+    const { data: { user }, error: userError } = await this.supabase.auth.getUser();
+    if (userError || !user) throw userError ?? new Error('Inicia sesión para actualizar tus notificaciones.');
+    const { error } = await this.supabase.from('notifications').update({ read_at: new Date().toISOString() })
+      .eq('id', id).eq('user_id', user.id).is('read_at', null);
+    if (error) throw error;
+  }
+
+  async markAllNotificationsRead(): Promise<void> {
+    const { data: { user }, error: userError } = await this.supabase.auth.getUser();
+    if (userError || !user) throw userError ?? new Error('Inicia sesión para actualizar tus notificaciones.');
+    const { error } = await this.supabase.from('notifications').update({ read_at: new Date().toISOString() })
+      .eq('user_id', user.id).is('read_at', null);
+    if (error) throw error;
+  }
+
+  async deleteNotification(id: string): Promise<void> {
+    const { data: { user }, error: userError } = await this.supabase.auth.getUser();
+    if (userError || !user) throw userError ?? new Error('Inicia sesión para borrar tus notificaciones.');
+    const { error } = await this.supabase.from('notifications').delete().eq('id', id).eq('user_id', user.id);
+    if (error) throw error;
+  }
 
   constructor() {
     this.supabase.auth.onAuthStateChange((event, session) => {
@@ -375,10 +453,10 @@ export class AuthService {
         if (!role) {
           const { data: prof } = await this.supabase.from('profiles').select('role, status').eq('id', data.user.id).maybeSingle();
           let msg = 'El perfil todavía no está aprobado o no está activo.';
-          if (prof?.role === 'donor' || prof?.role === 'beneficiary') {
-            msg = 'Tu organización está registrada pero pendiente de verificación por el equipo de administración.';
-          } else if (prof?.status === 'inactive') {
+          if (prof?.status === 'inactive') {
             msg = 'Esta cuenta se encuentra inactiva. Comunícate con el equipo de soporte.';
+          } else if (prof?.role === 'donor' || prof?.role === 'beneficiary') {
+            msg = 'Tu organización está registrada pero pendiente de verificación por el equipo de administración.';
           }
           await this.supabase.auth.signOut();
           throw new Error(msg);
@@ -587,14 +665,14 @@ export class AuthService {
   loadAdminOrganizations(): Observable<OrganizationApplication[]> {
     return from((async () => {
       const { data, error } = await this.supabase.from('organizations')
-        .select('id, email, organization_type, name, rnc, phone, address, city, representative_name, profile_type, verification_status, created_at')
+        .select('id, email, organization_type, name, rnc, phone, address, city, representative_name, profile_type, verification_status, status, created_at')
         .order('created_at', { ascending: false });
       if (error) throw error;
       return (data ?? []).map((row) => ({
         id: row.id, email: row.email, role: row.organization_type, organizationName: row.name,
         rnc: row.rnc ?? '', phone: row.phone, address: row.address, city: row.city,
         representativeName: row.representative_name, profileType: row.profile_type,
-        status: row.verification_status, submittedAt: row.created_at,
+        status: row.verification_status, accountStatus: row.status, submittedAt: row.created_at,
       })) as OrganizationApplication[];
     })());
   }
@@ -701,12 +779,53 @@ export class AuthService {
         if (page.length < pageSize) break;
       }
 
-      const { count: completedDeliveries, error: deliveriesError } = await this.supabase.from('deliveries')
-        .select('id', { count: 'exact', head: true }).eq('status', 'delivered')
-        .gte('delivered_at', startAt).lt('delivered_at', endAt);
-      if (deliveriesError) throw deliveriesError;
+      const donorIds = [...new Set(donations.map((donation) => donation.donorOrganizationId))];
+      const { data: organizations, error: organizationsError } = donorIds.length
+        ? await this.supabase.from('organizations').select('id, name').in('id', donorIds)
+        : { data: [], error: null };
+      if (organizationsError) throw organizationsError;
+      const donorNames = new Map((organizations ?? []).map((organization) => [organization.id, organization.name]));
 
-      const eligible = donations.filter((donation) => donation.status !== 'cancelled');
+      const deliveredRows: { id: string; request_id: string; delivered_at: string | null }[] = [];
+      for (let offset = 0; ; offset += pageSize) {
+        const { data, error } = await this.supabase.from('deliveries').select('id, request_id, delivered_at')
+          .eq('status', 'delivered').gte('delivered_at', startAt).lt('delivered_at', endAt)
+          .not('delivered_at', 'is', null).order('delivered_at', { ascending: false }).range(offset, offset + pageSize - 1);
+        if (error) throw error;
+        const page = (data ?? []) as { id: string; request_id: string; delivered_at: string | null }[];
+        deliveredRows.push(...page);
+        if (page.length < pageSize) break;
+      }
+      const requestIds = [...new Set(deliveredRows.map((row) => row.request_id).filter(Boolean))];
+      const { data: requestRows, error: requestsError } = requestIds.length
+        ? await this.supabase.from('donation_requests').select('id, donation_id').in('id', requestIds)
+        : { data: [], error: null };
+      if (requestsError) throw requestsError;
+      const donationIdByRequest = new Map((requestRows ?? []).map((row) => [row.id, row.donation_id]));
+      const deliveredDonationIds = [...new Set([...donationIdByRequest.values()].filter(Boolean))];
+      const { data: deliveredDonationRows, error: deliveredDonationsError } = deliveredDonationIds.length
+        ? await this.supabase.from('donations').select('id, food_name, quantity, unit, donor_organization_id').in('id', deliveredDonationIds)
+        : { data: [], error: null };
+      if (deliveredDonationsError) throw deliveredDonationsError;
+      const deliveredDonationById = new Map((deliveredDonationRows ?? []).map((row) => [row.id, row]));
+      const deliveryDonorIds = [...new Set((deliveredDonationRows ?? []).map((row) => row.donor_organization_id).filter(Boolean))];
+      const { data: deliveryOrganizations, error: deliveryOrganizationsError } = deliveryDonorIds.length
+        ? await this.supabase.from('organizations').select('id, name').in('id', deliveryDonorIds)
+        : { data: [], error: null };
+      if (deliveryOrganizationsError) throw deliveryOrganizationsError;
+      const deliveryDonorNames = new Map((deliveryOrganizations ?? []).map((row) => [row.id, row.name]));
+      const deliveryByDonation = new Map<string, string>();
+      for (const delivery of deliveredRows) {
+        const donationId = donationIdByRequest.get(delivery.request_id);
+        if (donationId && delivery.delivered_at && !deliveryByDonation.has(donationId)) deliveryByDonation.set(donationId, delivery.delivered_at);
+      }
+
+      const completedDeliveries = deliveredRows.length;
+
+      const eligible = donations.filter((donation) => donation.status !== 'cancelled').map((donation) => ({
+        ...donation, donorName: donorNames.get(donation.donorOrganizationId) ?? 'Institución no disponible',
+        deliveredAt: deliveryByDonation.get(donation.id) ?? null,
+      }));
       const toKilograms = (quantity: number, unit: string): number => {
         const normalized = unit.trim().toLocaleLowerCase();
         if (['kg', 'kilo', 'kilos', 'kilogramo', 'kilogramos'].includes(normalized)) return quantity;
@@ -730,9 +849,14 @@ export class AuthService {
         donationCount: eligible.length,
         estimatedKilograms: eligible.reduce((sum, donation) => sum + toKilograms(donation.quantity, donation.unit), 0),
         participatingDonors: new Set(eligible.map((donation) => donation.donorOrganizationId)).size,
-        completedDeliveries: completedDeliveries ?? 0,
+        completedDeliveries,
         categoryBreakdown,
         donations: eligible,
+        deliveries: deliveredRows.map((delivery) => {
+          const donationId = donationIdByRequest.get(delivery.request_id);
+          const donation = donationId ? deliveredDonationById.get(donationId) : null;
+          return donation && delivery.delivered_at ? { id: delivery.id, foodName: donation.food_name, donorName: deliveryDonorNames.get(donation.donor_organization_id) ?? 'Institución no disponible', quantity: Number(donation.quantity), unit: donation.unit, status: 'delivered', deliveredAt: delivery.delivered_at } : null;
+        }).filter((delivery): delivery is AdminReportDelivery => delivery !== null),
       };
     })());
   }
@@ -744,6 +868,34 @@ export class AuthService {
       }).eq('id', id).eq('verification_status', 'pending').select('id').maybeSingle();
       if (error) throw error;
       if (!data) throw new Error('La institucion ya fue revisada o no tienes permisos para cambiar su estado.');
+    })());
+  }
+
+  setUserBanned(id: string, banned: boolean): Observable<void> {
+    return from((async () => {
+      const { error } = await this.supabase.from('profiles').update({ status: banned ? 'inactive' : 'active' }).eq('id', id);
+      if (error) throw error;
+    })());
+  }
+
+  setOrganizationBanned(id: string, banned: boolean): Observable<void> {
+    return from((async () => {
+      const { error } = await this.supabase.from('organizations').update({ status: banned ? 'inactive' : 'active' }).eq('id', id);
+      if (error) throw error;
+    })());
+  }
+
+  deleteAdminUser(id: string): Observable<void> {
+    return from((async () => {
+      const { error } = await this.supabase.from('profiles').delete().eq('id', id);
+      if (error) throw error;
+    })());
+  }
+
+  deleteAdminOrganization(id: string): Observable<void> {
+    return from((async () => {
+      const { error } = await this.supabase.from('organizations').delete().eq('id', id);
+      if (error) throw error;
     })());
   }
 
@@ -1155,7 +1307,7 @@ export class AuthService {
 
       const now = new Date();
       const monthStart = new Date(now.getFullYear(), now.getMonth(), 1).toISOString();
-      const [donationsResult, requestResult, notificationResult] = await Promise.all([
+      const [donationsResult, requestResult] = await Promise.all([
         this.supabase.from('donations')
           .select('id, food_name, quantity, available_quantity, unit, expires_at, pickup_starts_at, pickup_ends_at, city, notes, created_at, image_path, food_categories(name)')
           .eq('status', 'available').eq('is_visible', true).gt('available_quantity', 0).gt('expires_at', now.toISOString())
@@ -1163,12 +1315,9 @@ export class AuthService {
         this.supabase.from('donation_requests')
           .select('id, donation_id, status, quantity_requested, requested_at, updated_at')
           .eq('beneficiary_organization_id', organization.id).order('requested_at', { ascending: false }),
-        this.supabase.from('notifications').select('id, title, message, created_at, read_at')
-          .eq('user_id', user.id).order('created_at', { ascending: false }).limit(5),
       ]);
       if (donationsResult.error) throw donationsResult.error;
       if (requestResult.error) throw requestResult.error;
-      if (notificationResult.error) throw notificationResult.error;
 
       type CategoryRelation = { name: string } | { name: string }[] | null;
       const categoryName = (relation: CategoryRelation): string => Array.isArray(relation) ? relation[0]?.name ?? 'Otros' : relation?.name ?? 'Otros';
@@ -1244,10 +1393,6 @@ export class AuthService {
         donations,
         requests: requestItems,
         receivedByUnitThisMonth: [...receivedByUnit].map(([unit, quantity]) => ({ unit, quantity })),
-        notifications: (notificationResult.data ?? []).map((notification) => ({
-          id: notification.id, title: notification.title, message: notification.message,
-          createdAt: notification.created_at, read: Boolean(notification.read_at),
-        })),
       };
     })());
   }
@@ -2136,9 +2281,9 @@ export class AuthService {
     }
 
     if (data.role === 'donor' || data.role === 'beneficiary') {
-      const { data: organization } = await this.supabase.from('organizations').select('verification_status')
+      const { data: organization } = await this.supabase.from('organizations').select('verification_status, status')
         .eq('owner_id', userId).eq('organization_type', data.role).maybeSingle();
-      if (organization && organization.verification_status !== 'approved') {
+      if (organization && (organization.verification_status !== 'approved' || organization.status !== 'active')) {
         return null;
       }
     }

@@ -1,6 +1,6 @@
 <ion-content [fullscreen]="true">
   <main class="volunteer-shell">
-    <header class="mobile-topbar"><button (click)="toggleMenu()">☰</button><a routerLink="/" class="mobile-brand" aria-label="FoodShare"><img class="brand-logo" src="assets/foodshare-logo.png" alt="FoodShare" /></a><button class="notification">♧<b></b></button></header>
+    <header class="mobile-topbar"><button (click)="toggleMenu()">☰</button><a routerLink="/" class="mobile-brand" aria-label="FoodShare"><img class="brand-logo" src="assets/foodshare-logo.png" alt="FoodShare" /></a><app-notification-center /></header>
     <aside class="sidebar" [class.open]="menuOpen()">
       <a routerLink="/" class="brand" aria-label="FoodShare"><img class="brand-logo" src="assets/foodshare-logo.png" alt="FoodShare" /></a>
       <div class="volunteer-profile"><span class="vp-avatar" [class.has-photo]="avatarUrl()">@if (avatarUrl()) {<img [src]="avatarUrl()!" alt="Foto" class="vp-photo" />} @else {{{ avatarLetter() }}}</span><div><strong>{{ displayName() }}</strong><small>Voluntario activo</small></div></div>
@@ -21,7 +21,7 @@
     </aside>
 
     <section class="main-area">
-      <header class="desktop-topbar"><div><span>Panel de voluntariado</span><b>/</b><strong>{{ section() === 'dashboard' ? 'Inicio' : section() === 'deliveries' ? 'Mis entregas' : section() === 'organizations' ? 'Organizaciones' : section() === 'detail' ? 'Detalle de entrega' : section() === 'update' ? 'Actualizar entrega' : 'Historial' }}</strong></div><div><button class="help">Ayuda</button><button class="notification">♧<b></b></button></div></header>
+      <header class="desktop-topbar"><div><span>Panel de voluntariado</span><b>/</b><strong>{{ section() === 'dashboard' ? 'Inicio' : section() === 'deliveries' ? 'Mis entregas' : section() === 'organizations' ? 'Organizaciones' : section() === 'detail' ? 'Detalle de entrega' : section() === 'update' ? 'Actualizar entrega' : 'Historial' }}</strong></div><div><button class="help">Ayuda</button><app-notification-center /></div></header>
 
       @if (dashboardLoading()) {
         <section class="loading-state"><p>Cargando tu panel…</p></section>

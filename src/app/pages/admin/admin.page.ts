@@ -1,16 +1,19 @@
-﻿import { Component, computed, inject, signal } from '@angular/core';
+import { Component, computed, inject, signal } from '@angular/core';
 import { IonContent } from '@ionic/angular';
 import { Router, RouterLink } from '@angular/router';
+import ExcelJS from 'exceljs';
+import { NotificationCenterComponent } from '../../components/notification-center/notification-center.component';
 import { AccountProfile, AdminDashboardSnapshot, AdminReportSnapshot, AdminUser, AppRole, AuthService, FoodCategory, OrganizationApplication, OrganizationApplicationStatus, OrganizationCategory } from '../../services/auth.service';
 
-type AdminSection = 'dashboard' | 'users' | 'organizations' | 'catalogs' | 'reports' | 'settings';
+type AdminSection = 'dashboard' | 'users' | 'organizations' | 'bans' | 'catalogs' | 'reports' | 'settings';
 type SettingsSubsection = null | 'account' | 'notifications' | 'locale' | 'security';
+type Confirmation = { message: string; acceptLabel: string; execute: () => void };
 
 @Component({
   selector: 'app-admin',
   templateUrl: './admin.page.html',
   styleUrls: ['./admin.page.scss'],
-  imports: [IonContent, RouterLink],
+  imports: [IonContent, RouterLink, NotificationCenterComponent],
 })
 export class AdminPage {
   private readonly router = inject(Router);
@@ -20,6 +23,9 @@ export class AdminPage {
   readonly dashboard = signal<AdminDashboardSnapshot | null>(null);
   readonly report = signal<AdminReportSnapshot | null>(null);
   readonly reportLoading = signal(false);
+  readonly reportExporting = signal(false);
+  readonly excelExporting = signal(false);
+  readonly reportNotice = signal('');
   readonly reportError = signal('');
   readonly reportPeriod = signal<'month' | 'quarter' | 'halfYear' | 'year'>('month');
   readonly foodCategories = signal<FoodCategory[]>([]);
@@ -74,6 +80,11 @@ export class AdminPage {
   readonly organizationTab = signal<OrganizationApplicationStatus>('pending');
   readonly organizationSearch = signal('');
   readonly reviewingOrganizationId = signal<string | null>(null);
+  readonly openActionMenu = signal<string | null>(null);
+  readonly actionLoading = signal<string | null>(null);
+  readonly actionError = signal('');
+  readonly inspection = signal<{ title: string; details: string[] } | null>(null);
+  readonly confirmation = signal<Confirmation | null>(null);
   readonly visibleOrganizations = computed(() => {
     const search = this.organizationSearch().trim().toLocaleLowerCase();
     return this.organizations().filter((organization) => organization.status === this.organizationTab()
@@ -96,6 +107,8 @@ export class AdminPage {
       return matchesSearch && matchesRole && matchesStatus;
     });
   });
+  readonly bannedUsers = computed(() => this.users().filter((user) => user.status === 'inactive'));
+  readonly bannedOrganizations = computed(() => this.organizations().filter((organization) => organization.accountStatus === 'inactive'));
 
   constructor() {
     this.loadOrganizations();
@@ -354,25 +367,106 @@ export class AdminPage {
     return ({ month: 'Este mes', quarter: 'Ultimos 3 meses', halfYear: 'Ultimos 6 meses', year: 'Este ano' })[this.reportPeriod()];
   }
 
-  exportReport(): void {
-    const report = this.report(); if (!report) return;
-    const lines = [
-      ['Periodo', this.reportPeriodLabel()],
-      ['Donaciones publicadas', String(report.donationCount)],
-      ['Kilogramos estimados', String(Number(report.estimatedKilograms.toFixed(2)))],
-      ['Organizaciones donantes participantes', String(report.participatingDonors)],
-      ['Entregas completadas', String(report.completedDeliveries)],
-      [],
-      ['Categoria', 'Donaciones', 'Kilogramos estimados'],
-      ...report.categoryBreakdown.map((item) => [item.name, String(item.donationCount), String(Number(item.estimatedKilograms.toFixed(2)))]),
-      [],
-      ['Alimento', 'Categoria', 'Cantidad', 'Unidad', 'Estado', 'Fecha de publicacion'],
-      ...report.donations.map((item) => [item.foodName, item.categoryName, String(item.quantity), item.unit, item.status, new Date(item.createdAt).toLocaleString('es-DO')]),
-    ];
-    const csv = '\uFEFF' + lines.map((line) => line.map((value) => `"${String(value ?? '').replaceAll('"', '""')}"`).join(',')).join('\r\n');
-    const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
-    const link = document.createElement('a'); link.href = url; link.download = `foodshare-reporte-${this.reportPeriod()}-${new Date().toISOString().slice(0, 10)}.csv`;
-    link.click(); URL.revokeObjectURL(url);
+  async exportExcel(): Promise<void> {
+    const report = this.report(); if (!report || this.reportExporting() || !report.donations.length) return;
+    this.reportExporting.set(true); this.excelExporting.set(true); this.reportNotice.set(''); this.reportError.set('');
+    try {
+      const workbook = new ExcelJS.Workbook();
+      workbook.creator = 'FoodShare'; workbook.subject = `Reporte ${this.reportPeriodLabel()}`;
+      workbook.title = 'FoodShare | Informe de donaciones'; workbook.created = new Date();
+      const green = '28754A'; const leaf = '75BC68'; const pale = 'EAF4E6'; const border = 'DDE8D9'; const white = 'FFFFFF'; const ink = '294735';
+      const addTitle = (sheet: ExcelJS.Worksheet, lastColumn: number, title: string) => {
+        sheet.mergeCells(1, 1, 1, lastColumn); const cell = sheet.getCell(1, 1); cell.value = title;
+        cell.font = { name: 'Aptos Display', size: 18, bold: true, color: { argb: `FF${white}` } };
+        cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: `FF${green}` } };
+        cell.alignment = { vertical: 'middle', horizontal: 'left' }; sheet.getRow(1).height = 34;
+        sheet.mergeCells(2, 1, 2, lastColumn); sheet.getCell(2, 1).value = `Periodo: ${this.reportPeriodLabel()}`;
+        sheet.getCell(2, 1).font = { name: 'Aptos', size: 11, italic: true, color: { argb: `FF${green}` } };
+        sheet.mergeCells(3, 1, 3, lastColumn); sheet.getCell(3, 1).value = `Generado: ${new Intl.DateTimeFormat('es-DO', { dateStyle: 'long', timeStyle: 'short' }).format(new Date())}`;
+        sheet.getCell(3, 1).font = { name: 'Aptos', size: 10, color: { argb: 'FF718076' } };
+      };
+      const styleHeader = (row: ExcelJS.Row) => {
+        row.height = 24;
+        row.eachCell((cell) => { cell.font = { name: 'Aptos', bold: true, color: { argb: `FF${white}` } }; cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: `FF${green}` } }; cell.alignment = { vertical: 'middle', horizontal: 'center', wrapText: true }; cell.border = { bottom: { style: 'thin', color: { argb: `FF${border}` } } }; });
+      };
+      const styleBody = (sheet: ExcelJS.Worksheet, startRow: number, endRow: number, dateColumns: number[] = []) => {
+        for (let rowNumber = startRow; rowNumber <= endRow; rowNumber++) {
+          const row = sheet.getRow(rowNumber); row.height = 21;
+          row.eachCell((cell, column) => {
+            cell.font = { name: 'Aptos', size: 10, color: { argb: `FF${ink}` } };
+            cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: rowNumber % 2 ? `FF${pale}` : `FF${white}` } };
+            cell.border = { bottom: { style: 'hair', color: { argb: `FF${border}` } } };
+            cell.alignment = { vertical: 'middle', horizontal: typeof cell.value === 'number' ? 'right' : 'left', wrapText: true };
+            if (dateColumns.includes(column) && cell.value instanceof Date) cell.numFmt = 'dd/mm/yyyy';
+          });
+        }
+      };
+      const summary = workbook.addWorksheet('Resumen', { properties: { defaultRowHeight: 21 } });
+      summary.views = [{ state: 'frozen', ySplit: 3 }];
+      summary.columns = [{ width: 34 }, { width: 20 }, { width: 26 }, { width: 30 }, { width: 18 }, { width: 18 }];
+      addTitle(summary, 6, 'FOODSHARE | INFORME DE DONACIONES');
+      const metricCards = [
+        { first: 1, last: 2, label: 'Donaciones publicadas', value: report.donationCount },
+        { first: 3, last: 4, label: 'Alimentos estimados (kg)', value: Number(report.estimatedKilograms.toFixed(2)) },
+        { first: 5, last: 5, label: 'Donantes participantes', value: report.participatingDonors },
+        { first: 6, last: 6, label: 'Entregas completadas', value: report.completedDeliveries },
+      ];
+      for (const card of metricCards) {
+        if (card.first < card.last) summary.mergeCells(5, card.first, 5, card.last);
+        summary.mergeCells(6, card.first, 7, card.last);
+        const labelCell = summary.getCell(5, card.first); labelCell.value = card.label; labelCell.font = { name: 'Aptos', size: 10, bold: true, color: { argb: `FF${green}` } }; labelCell.alignment = { horizontal: 'center', vertical: 'middle', wrapText: true };
+        const valueCell = summary.getCell(6, card.first); valueCell.value = card.value; valueCell.font = { name: 'Aptos Display', size: 22, bold: true, color: { argb: `FF${green}` } }; valueCell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: `FF${pale}` } }; valueCell.alignment = { horizontal: 'center', vertical: 'middle' };
+      }
+      summary.mergeCells(9, 1, 9, 4); summary.getCell(9, 1).value = 'DONACIONES POR CATEGORIA'; summary.getCell(9, 1).font = { bold: true, color: { argb: `FF${white}` } }; summary.getCell(9, 1).fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: `FF${green}` } };
+      const categoryHeader = summary.getRow(10); categoryHeader.values = ['Categoria', 'Donaciones', 'Alimentos estimados (kg)', 'Actividad']; styleHeader(categoryHeader);
+      report.categoryBreakdown.forEach((item, index) => {
+        const row = summary.getRow(11 + index); row.values = [item.name, item.donationCount, Number(item.estimatedKilograms.toFixed(2)), '■'.repeat(Math.max(1, Math.round(item.percent / 10)))];
+        styleBody(summary, row.number, row.number); row.getCell(4).font = { name: 'Aptos', bold: true, color: { argb: `FF${leaf}` } };
+      });
+      const donations = workbook.addWorksheet('Donaciones');
+      donations.views = [{ state: 'frozen', ySplit: 4 }];
+      donations.columns = [{ width: 30 }, { width: 24 }, { width: 14 }, { width: 18 }, { width: 18 }, { width: 34 }, { width: 22 }, { width: 22 }];
+      addTitle(donations, 8, 'FOODSHARE | DONACIONES');
+      donations.addTable({ name: 'DonacionesFoodShare', ref: 'A4', headerRow: true, style: { theme: 'TableStyleMedium4', showRowStripes: true }, columns: ['Alimento', 'Categoria', 'Cantidad', 'Unidad de medida', 'Estado', 'Institucion donante', 'Fecha de publicacion', 'Fecha de entrega'].map((name) => ({ name })), rows: report.donations.map((item) => [item.foodName, item.categoryName, item.quantity, item.unit, item.status, item.donorName ?? '', new Date(item.createdAt), item.deliveredAt ? new Date(item.deliveredAt) : '']) });
+      styleHeader(donations.getRow(4)); styleBody(donations, 5, report.donations.length + 4, [7, 8]);
+      const deliveries = workbook.addWorksheet('Entregas');
+      deliveries.views = [{ state: 'frozen', ySplit: 4 }];
+      deliveries.columns = [{ width: 30 }, { width: 36 }, { width: 15 }, { width: 18 }, { width: 22 }, { width: 20 }];
+      addTitle(deliveries, 6, 'FOODSHARE | ENTREGAS COMPLETADAS');
+      deliveries.addTable({ name: 'EntregasFoodShare', ref: 'A4', headerRow: true, style: { theme: 'TableStyleMedium4', showRowStripes: true }, columns: ['Alimento o donacion', 'Institucion correspondiente', 'Cantidad', 'Unidad', 'Fecha de entrega', 'Estado de entrega'].map((name) => ({ name })), rows: report.deliveries.map((item) => [item.foodName, item.donorName, item.quantity, item.unit, new Date(item.deliveredAt), item.status]) });
+      styleHeader(deliveries.getRow(4)); styleBody(deliveries, 5, report.deliveries.length + 4, [5]);
+      const raw = await workbook.xlsx.writeBuffer(); const data = new Uint8Array(raw as ArrayBufferLike);
+      const buffer = new ArrayBuffer(data.byteLength); new Uint8Array(buffer).set(data);
+      const url = URL.createObjectURL(new Blob([buffer], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }));
+      const link = document.createElement('a'); link.href = url; link.download = `foodshare-reporte-${this.reportPeriod()}-${new Date().toISOString().slice(0, 10)}.xlsx`; link.click();
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000); this.reportNotice.set('Excel generado correctamente.');
+    } catch (error) { this.reportError.set(error instanceof Error ? error.message : 'No se pudo generar el archivo Excel.'); }
+    finally { this.excelExporting.set(false); this.reportExporting.set(false); }
+  }
+
+  exportDate(value: string): string {
+    return new Intl.DateTimeFormat('es-DO', { year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(value));
+  }
+
+  exportPdf(): void {
+    const report = this.report(); if (!report || this.reportExporting() || !report.donations.length) return;
+    this.reportExporting.set(true); this.reportNotice.set(''); this.reportError.set('');
+    const printWindow = window.open('', '_blank');
+    if (!printWindow) { this.reportExporting.set(false); this.reportError.set('El navegador bloqueo la ventana del PDF. Permite las ventanas emergentes e intentalo de nuevo.'); return; }
+    const escape = (value: unknown) => String(value ?? '').replace(/[&<>"']/g, (char) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char]!);
+    const rows = report.donations.map((item, index) => `<tr><td>${index + 1}</td><td>${escape(item.foodName)}</td><td>${escape(item.categoryName)}</td><td>${escape(item.quantity)} ${escape(item.unit)}</td><td>${escape(item.status)}</td><td>${escape(item.donorName)}</td><td>${escape(this.exportDate(item.createdAt))}</td></tr>`).join('');
+    const bars = report.categoryBreakdown.map((item) => `<div class="bar-row"><span>${escape(item.name)}</span><div class="bar"><i style="width:${item.percent}%"></i></div><b>${item.donationCount}</b></div>`).join('');
+    const deliveries = report.deliveries.length ? report.deliveries.map((item) => `<tr><td>${escape(item.foodName)}</td><td>${escape(item.donorName)}</td><td>${escape(this.exportDate(item.deliveredAt))}</td></tr>`).join('') : '<tr><td colspan="3">No hay entregas completadas en este periodo.</td></tr>';
+    printWindow.document.write(`<!doctype html><html lang="es"><head><meta charset="utf-8"><title>Informe FoodShare</title><style>
+      @page{size:A4;margin:18mm 15mm 20mm;@bottom-right{content:"Pagina " counter(page) " de " counter(pages);font:9px Arial;color:#77867a}}*{box-sizing:border-box}body{font:11px Arial,sans-serif;color:#294735;margin:0}header{display:flex;align-items:center;gap:14px;border-bottom:3px solid #28754a;padding:0 0 14px;margin-bottom:18px}header img{width:62px;height:62px;object-fit:contain}header h1{font-size:23px;margin:0 0 5px;color:#1d412e}header p{margin:0;color:#718076}.generated{margin-left:auto;text-align:right;font-size:10px;line-height:1.7;color:#617466}h2{font-size:15px;color:#28754a;margin:20px 0 9px;border-bottom:1px solid #dce9d7;padding-bottom:6px}.metrics{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}.metric{border:1px solid #e0e9dd;background:#f5faf2;border-radius:8px;padding:10px}.metric span{display:block;color:#718076;font-size:9px}.metric b{display:block;font-size:19px;margin-top:6px}.bar-row{display:grid;grid-template-columns:120px 1fr 25px;gap:10px;align-items:center;margin:9px 0}.bar{height:9px;background:#edf2eb;border-radius:9px;overflow:hidden}.bar i{display:block;height:100%;background:#75bc68;border-radius:9px}table{width:100%;border-collapse:collapse;font-size:9px;margin:8px 0 16px}thead{display:table-header-group}tr{break-inside:avoid}th{background:#28754a;color:#fff;text-align:left;padding:8px 6px}td{padding:7px 6px;border-bottom:1px solid #e7ece5}tbody tr:nth-child(even){background:#f3f8f0}.section{break-inside:avoid}footer{position:fixed;bottom:-13mm;left:0;right:0;border-top:1px solid #dce5d9;padding-top:6px;color:#77867a;font-size:9px;display:flex;justify-content:space-between}.muted{color:#718076}@media print{body{print-color-adjust:exact;-webkit-print-color-adjust:exact}}</style></head><body>
+      <header><img src="${new URL('assets/foodshare-logo.png', document.baseURI).href}" alt="FoodShare"><div><h1>FoodShare</h1><p>Informe de donaciones y entregas</p></div><div class="generated"><b>Periodo:</b> ${escape(this.reportPeriodLabel())}<br><b>Generado:</b> ${escape(new Intl.DateTimeFormat('es-DO', { dateStyle: 'long', timeStyle: 'short' }).format(new Date()))}</div></header>
+      <section class="section"><h2>Resumen general</h2><div class="metrics"><div class="metric"><span>Donaciones publicadas</span><b>${report.donationCount}</b></div><div class="metric"><span>Alimentos estimados</span><b>${escape(this.formattedKilograms(report.estimatedKilograms))} kg</b></div><div class="metric"><span>Donantes participantes</span><b>${report.participatingDonors}</b></div><div class="metric"><span>Entregas completadas</span><b>${report.completedDeliveries}</b></div></div></section>
+      <section class="section"><h2>Actividad por categoria</h2>${bars || '<p class="muted">Sin actividad en este periodo.</p>'}</section>
+      <h2>Detalle de donaciones (${report.donations.length})</h2><table><thead><tr><th>#</th><th>Alimento</th><th>Categoria</th><th>Cantidad</th><th>Estado</th><th>Institucion donante</th><th>Publicacion</th></tr></thead><tbody>${rows}</tbody></table>
+      <h2>Resumen de entregas (${report.deliveries.length})</h2><table><thead><tr><th>Alimento</th><th>Institucion donante</th><th>Fecha de entrega</th></tr></thead><tbody>${deliveries}</tbody></table>
+      <footer><span>FoodShare · Informe administrativo</span><span>Generado el ${escape(this.exportDate(new Date().toISOString()))}</span></footer></body></html>`);
+    printWindow.document.close();
+    printWindow.onload = () => { printWindow.focus(); printWindow.print(); this.reportNotice.set('Informe listo. En el dialogo, elige Guardar como PDF.'); this.reportExporting.set(false); };
   }
 
   donationCount(): number {
@@ -408,6 +502,7 @@ export class AdminPage {
       error: (error: Error) => { this.usersError.set(error.message || 'No se pudieron cargar los usuarios.'); this.usersLoading.set(false); },
     });
   }
+
 
   loadOrganizations(): void {
     this.organizationsLoading.set(true);
@@ -462,6 +557,60 @@ export class AdminPage {
   roleLabel(role: AppRole): string { return ({ admin: 'Administracion', donor: 'Donante', beneficiary: 'Organización beneficiaria', volunteer: 'Voluntariado', person: 'Personas necesitadas' })[role]; }
   statusLabel(status: string): string { return ({ active: 'Activo', inactive: 'Inactivo', pending: 'Pendiente' })[status as 'active' | 'inactive' | 'pending'] ?? status; }
   registrationDate(value: string): string { return new Date(value).toLocaleDateString('es-DO', { day: '2-digit', month: 'short', year: 'numeric' }); }
+  toggleActionMenu(key: string): void { this.openActionMenu.update((open) => open === key ? null : key); }
+  closeInspection(): void { this.inspection.set(null); }
+
+  inspectUser(user: AdminUser): void {
+    this.openActionMenu.set(null);
+    this.inspection.set({ title: user.fullName, details: [`Correo: ${user.email}`, `Rol: ${this.roleLabel(user.role)}`, `Estado: ${this.statusLabel(user.status)}`, `Registro: ${this.registrationDate(user.createdAt)}`] });
+  }
+
+  inspectOrganization(organization: OrganizationApplication): void {
+    this.openActionMenu.set(null);
+    this.inspection.set({ title: organization.organizationName, details: [`Correo: ${organization.email}`, `Representante: ${organization.representativeName}`, `RNC: ${organization.rnc || 'No indicado'}`, `Dirección: ${organization.address}${organization.city ? ', ' + organization.city : ''}`] });
+  }
+
+  toggleUserBan(user: AdminUser): void {
+    const banned = user.status !== 'inactive';
+    this.confirmation.set({
+      message: `${banned ? '¿Banear' : '¿Desbanear'} a ${user.fullName}?`, acceptLabel: banned ? 'Banear' : 'Desbanear',
+      execute: () => this.updateAction(`user:${user.id}`, this.auth.setUserBanned(user.id, banned), () => this.users.update((items) => items.map((item) => item.id === user.id ? { ...item, status: banned ? 'inactive' : 'active' } : item))),
+    });
+  }
+
+  toggleOrganizationBan(organization: OrganizationApplication): void {
+    const banned = organization.accountStatus !== 'inactive';
+    this.confirmation.set({
+      message: `${banned ? '¿Banear' : '¿Desbanear'} a ${organization.organizationName}?`, acceptLabel: banned ? 'Banear' : 'Desbanear',
+      execute: () => this.updateAction(`organization:${organization.id}`, this.auth.setOrganizationBanned(organization.id, banned), () => this.organizations.update((items) => items.map((item) => item.id === organization.id ? { ...item, accountStatus: banned ? 'inactive' : 'active' } : item))),
+    });
+  }
+
+  deleteUser(user: AdminUser): void {
+    this.confirmation.set({
+      message: `¿Eliminar definitivamente a ${user.fullName}? Esta acción no se puede deshacer.`, acceptLabel: 'Eliminar',
+      execute: () => this.updateAction(`user:${user.id}`, this.auth.deleteAdminUser(user.id), () => this.users.update((items) => items.filter((item) => item.id !== user.id))),
+    });
+  }
+
+  deleteOrganization(organization: OrganizationApplication): void {
+    this.confirmation.set({
+      message: `¿Eliminar definitivamente a ${organization.organizationName}? Esta acción no se puede deshacer.`, acceptLabel: 'Eliminar',
+      execute: () => this.updateAction(`organization:${organization.id}`, this.auth.deleteAdminOrganization(organization.id), () => this.organizations.update((items) => items.filter((item) => item.id !== organization.id))),
+    });
+  }
+
+  cancelConfirmation(): void { this.confirmation.set(null); }
+  confirmAction(): void {
+    const confirmation = this.confirmation();
+    this.confirmation.set(null);
+    confirmation?.execute();
+  }
+
+  private updateAction(key: string, operation: import('rxjs').Observable<void>, onSuccess: () => void): void {
+    this.actionError.set(''); this.openActionMenu.set(null); this.actionLoading.set(key);
+    operation.subscribe({ next: () => { onSuccess(); this.actionLoading.set(null); }, error: (error: Error) => { this.actionError.set(error.message || 'No se pudo completar la acción.'); this.actionLoading.set(null); } });
+  }
 
   approveOrganization(id: string): void { this.reviewOrganization(id, 'approved'); }
   rejectOrganization(id: string): void { this.reviewOrganization(id, 'rejected'); }

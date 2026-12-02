@@ -2,19 +2,9 @@
   <header class="app-header">
     <a class="brand" routerLink="/app/beneficiary" aria-label="FoodShare inicio"><img class="brand-logo" src="assets/foodshare-logo.png" alt="FoodShare" /></a>
     <div class="header-actions">
-      <button class="notification-button" type="button" (click)="toggleNotifications()" aria-label="Notificaciones" [attr.aria-expanded]="notificationsOpen()">
-        ♧ @if (unreadCount() > 0) { <i>{{ unreadCount() }}</i> }
-      </button>
+      <app-notification-center />
       <a class="profile-link" routerLink="/app/profile"><span class="profile-avatar">{{ (data()?.organizationName || 'O').slice(0, 1).toUpperCase() }}</span><span>Mi perfil</span></a>
     </div>
-    @if (notificationsOpen()) {
-      <section class="notifications-popover" aria-label="Notificaciones recientes">
-        <div class="popover-heading"><strong>Notificaciones</strong><button type="button" (click)="toggleNotifications()" aria-label="Cerrar">×</button></div>
-        @for (notification of data()?.notifications ?? []; track notification.id) {
-          <article class="notification-item" [class.unread]="!notification.read"><strong>{{ notification.title }}</strong><p>{{ notification.message }}</p><time>{{ formatDate(notification.createdAt) }}</time></article>
-        } @empty { <p class="notification-empty">No hay notificaciones recientes.</p> }
-      </section>
-    }
   </header>
 
   <div class="beneficiary-layout">

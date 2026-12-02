@@ -5,6 +5,7 @@ import { map } from 'rxjs';
 import { DonationRequestService } from '../../services/donation-request.service';
 import { DonationService } from '../../services/donation.service';
 import { AuthService } from '../../services/auth.service';
+import { NotificationCenterComponent } from '../../components/notification-center/notification-center.component';
 
 type WorkspaceRole = 'admin' | 'donor' | 'beneficiary' | 'volunteer';
 
@@ -12,7 +13,7 @@ type WorkspaceRole = 'admin' | 'donor' | 'beneficiary' | 'volunteer';
   selector: 'app-workspace',
   templateUrl: './workspace.page.html',
   styleUrls: ['./workspace.page.scss'],
-  imports: [RouterLink],
+  imports: [RouterLink, NotificationCenterComponent],
 })
 export class WorkspacePage {
   private readonly route = inject(ActivatedRoute);

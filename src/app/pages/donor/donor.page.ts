@@ -4,6 +4,7 @@ import { IonContent } from '@ionic/angular';
 import { Router, RouterLink } from '@angular/router';
 import { Observable } from 'rxjs';
 import { AuthService, DonorDashboardSnapshot, DonorDonationCreateOptions, DonorHistorySnapshot, DonorManagementDonation, DonorRequestInboxItem, VolunteerApplicant, VolunteerOrganizationMember } from '../../services/auth.service';
+import { NotificationCenterComponent } from '../../components/notification-center/notification-center.component';
 
 type DonorSection = 'dashboard' | 'donations' | 'requests' | 'volunteers' | 'history' | 'create' | 'edit';
 type DonationStatusFilter = 'all' | 'available' | 'hidden' | 'reserved' | 'finalized';
@@ -24,7 +25,7 @@ function localDateTimeValue(value: string): string {
   selector: 'app-donor',
   templateUrl: './donor.page.html',
   styleUrls: ['./donor.page.scss'],
-  imports: [IonContent, RouterLink, DecimalPipe],
+  imports: [IonContent, RouterLink, DecimalPipe, NotificationCenterComponent],
 })
 export class DonorPage {
   private readonly router = inject(Router);
@@ -59,7 +60,6 @@ export class DonorPage {
   readonly renewalFoodSafeConfirmed = signal(false);
   readonly renewalError = signal('');
   readonly requestStatusFilter = signal<RequestStatusFilter>('pending');
-  readonly expandedRequestProfile = signal<string | null>(null);
   readonly history = signal<DonorHistorySnapshot | null>(null);
   readonly historyLoading = signal(false);
   readonly historyError = signal('');
@@ -465,8 +465,24 @@ export class DonorPage {
     }).length;
   }
 
-  toggleRequestProfile(requestId: string): void {
-    this.expandedRequestProfile.update((current) => current === requestId ? null : requestId);
+  openRequestProfile(request: DonorRequestInboxItem): void {
+    const profileWindow = window.open('', '_blank');
+    if (!profileWindow) {
+      this.requestActionError.set('El navegador bloqueo la pestana del perfil. Permite las ventanas emergentes e intentalo de nuevo.');
+      return;
+    }
+    profileWindow.opener = null;
+    const escape = (value: unknown) => String(value ?? '').replace(/[&<>"']/g, (char) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char]!);
+    const field = (label: string, value: string) => value ? `<div class="field"><small>${escape(label)}</small><strong>${escape(value)}</strong></div>` : '';
+    const verification = request.beneficiaryVerified ? 'Organizacion verificada' : 'Verificacion pendiente';
+    const statusColor = request.beneficiaryVerified ? 'verified' : 'pending';
+    const content = request.beneficiaryProfileAvailable
+      ? `<section class="details">${field('Institucion', request.beneficiaryName)}${field('Estado de verificacion', request.beneficiaryVerified ? 'Aprobada' : 'Pendiente o no aprobada')}${field('Tipo de organizacion', request.beneficiaryType ?? '')}${field('Representante', request.beneficiaryRepresentative)}${field('Ciudad', request.beneficiaryCity)}${field('Telefono institucional', request.beneficiaryPhone)}${request.status === 'accepted' ? field('Direccion', request.beneficiaryAddress) : ''}</section>`
+      : '<section class="notice">No se pudieron cargar los datos del perfil. Vuelve a Solicitudes y recarga la lista para intentarlo de nuevo.</section>';
+    profileWindow.document.write(`<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Perfil de ${escape(request.beneficiaryName)} · FoodShare</title><style>
+      *{box-sizing:border-box}body{margin:0;background:#f5f8f3;color:#294735;font:15px Arial,sans-serif}.top{height:66px;padding:0 max(22px,calc((100% - 1020px)/2));display:flex;align-items:center;gap:10px;background:#fff;border-bottom:1px solid #e3eae0;color:#1d412e;font-weight:700}.brand{display:grid;place-items:center;width:34px;height:34px;border-radius:50%;background:#e3f1df;color:#28754a;font-size:20px}.wrap{width:min(100% - 36px,900px);margin:44px auto}.back{display:inline-block;margin-bottom:18px;color:#28754a;text-decoration:none;font-size:13px;font-weight:700}.card{overflow:hidden;border:1px solid #e1e9de;border-radius:18px;background:#fff;box-shadow:0 12px 35px #2947350b}.hero{display:flex;align-items:center;gap:17px;padding:27px 30px;background:linear-gradient(115deg,#eff7eb,#fff)}.avatar{display:grid;place-items:center;width:66px;height:66px;flex:none;border-radius:18px;background:#e0efdb;color:#28754a;font-size:19px;font-weight:700}.hero h1{margin:0 0 8px;color:#21432f;font-size:26px}.badge{display:inline-block;padding:6px 9px;border-radius:14px;font-size:11px;font-weight:700}.verified{background:#e2f1dc;color:#28754a}.pending{background:#fff1d8;color:#9c6b20}.body{padding:25px 30px 30px}.eyebrow{color:#79927a;font-size:10px;font-weight:700;letter-spacing:.12em}.body h2{margin:7px 0 16px;font-size:18px}.details{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.field{min-width:0;padding:14px;border:1px solid #e7ede4;border-radius:11px;background:#fbfcfa}.field small{display:block;margin-bottom:6px;color:#7a897d;font-size:11px}.field strong{display:block;color:#365440;font-size:14px;line-height:1.45;overflow-wrap:anywhere}.context{margin-top:23px;padding:16px;border-radius:11px;background:#f1f7ee}.context b{color:#35543d}.context p{margin:7px 0 0;color:#65766a;font-size:13px;line-height:1.5}.notice{padding:16px;border-radius:10px;background:#fff5e6;color:#8d6425;font-size:13px;line-height:1.55}@media(max-width:560px){.wrap{margin:22px auto}.hero{padding:20px}.hero h1{font-size:21px}.avatar{width:54px;height:54px}.body{padding:21px}.details{grid-template-columns:1fr}}
+      </style></head><body><header class="top"><span class="brand">✿</span><span>FoodShare</span></header><main class="wrap"><a class="back" href="javascript:window.close()">← Cerrar perfil</a><article class="card"><section class="hero"><span class="avatar">${escape(this.initials(request.beneficiaryName))}</span><div><h1>${escape(request.beneficiaryName)}</h1><span class="badge ${statusColor}">${verification}</span></div></section><section class="body"><span class="eyebrow">PERFIL DE LA ORGANIZACION</span><h2>Datos institucionales</h2>${content}<div class="context"><b>Solicitud relacionada</b><p>${escape(this.requestQuantity(request))} de ${escape(request.donationName)} · Recibida ${escape(this.requestReceiptDate(request.requestedAt))}</p>${request.message ? `<p>Mensaje: ${escape(request.message)}</p>` : ''}</div></section></article></main></body></html>`);
+    profileWindow.document.close();
   }
 
   canAcceptRequest(request: DonorRequestInboxItem): boolean {

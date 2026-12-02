@@ -15,7 +15,7 @@
       </aside>
 
       <div class="beneficiary-main">
-        <div class="beneficiary-topbar"><div><span>Panel de beneficiario</span><b>/</b><strong>{{ section() === 'home' ? 'Inicio' : section() === 'history' ? 'Mis solicitudes' : section() === 'request' ? 'Enviar solicitud' : 'Donación' }}</strong></div><button class="topbar-notifications" aria-label="Notificaciones">♧<i></i></button></div>
+        <div class="beneficiary-topbar"><div><span>Panel de beneficiario</span><b>/</b><strong>{{ section() === 'home' ? 'Inicio' : section() === 'history' ? 'Mis solicitudes' : section() === 'request' ? 'Enviar solicitud' : 'Donación' }}</strong></div><app-notification-center /></div>
         @if (section() === 'home') {
           <section class="desktop-welcome"><div><span class="desktop-eyebrow">TU ESPACIO DE APOYO</span><h1>Buenos días, Ana <span>✦</span></h1><p>Encuentra alimentos disponibles para seguir apoyando a tu comunidad.</p></div><button (click)="select('history')">Ver mis solicitudes <span>→</span></button></section>
           <div class="desktop-stats"><article><span class="stat-icon green-stat">⌕</span><div><small>Donaciones cercanas</small><strong>12</strong><em>Disponibles ahora</em></div></article><article><span class="stat-icon orange-stat">◷</span><div><small>Nuevas hoy</small><strong>3</strong><em>En tu zona</em></div></article><article><span class="stat-icon purple-stat">▤</span><div><small>Solicitudes activas</small><strong>2</strong><em>1 pendiente de respuesta</em></div></article><article><span class="stat-icon blue-stat">♡</span><div><small>Alimentos recibidos</small><strong>48 <small>kg</small></strong><em>Este mes</em></div></article></div>

@@ -1,18 +1,18 @@
 <ion-content [fullscreen]="true">
   <main class="admin-shell">
-    <header class="mobile-topbar"><button (click)="toggleMenu()" aria-label="Abrir menú">☰</button><a class="mobile-brand" routerLink="/" aria-label="FoodShare"><img class="brand-logo" src="assets/foodshare-logo.png" alt="FoodShare" /></a><button class="notification">♧<b></b></button></header>
+    <header class="mobile-topbar"><button (click)="toggleMenu()" aria-label="Abrir menú">☰</button><a class="mobile-brand" routerLink="/" aria-label="FoodShare"><img class="brand-logo" src="assets/foodshare-logo.png" alt="FoodShare" /></a><app-notification-center /></header>
     <aside class="sidebar" [class.open]="menuOpen()">
       <a class="brand" routerLink="/" aria-label="FoodShare"><img class="brand-logo" src="assets/foodshare-logo.png" alt="FoodShare" /></a>
       <div class="admin-profile"><span>FA</span><div><strong>FoodShare Admin</strong><small>Administración global</small></div><button>···</button></div>
       <span class="menu-label">ADMINISTRACIÓN</span>
-      <nav><button [class.active]="section() === 'dashboard'" (click)="select('dashboard')"><i>▦</i> Dashboard</button><button [class.active]="section() === 'users'" (click)="select('users')"><i>♙</i> Usuarios</button><button [class.active]="section() === 'organizations'" (click)="select('organizations')"><i>⌂</i> Instituciones <b>{{ pendingOrganizations().length }}</b></button><button [class.active]="section() === 'catalogs'" (click)="select('catalogs')"><i>▤</i> Catálogos</button><button [class.active]="section() === 'reports'" (click)="select('reports')"><i>▥</i> Reportes</button></nav>
+      <nav><button [class.active]="section() === 'dashboard'" (click)="select('dashboard')"><i>▦</i> Dashboard</button><button [class.active]="section() === 'users'" (click)="select('users')"><i>♙</i> Usuarios</button><button [class.active]="section() === 'organizations'" (click)="select('organizations')"><i>⌂</i> Instituciones <b>{{ pendingOrganizations().length }}</b></button><button [class.active]="section() === 'bans'" (click)="select('bans')"><i>⊘</i> Baneos <b>{{ bannedUsers().length + bannedOrganizations().length }}</b></button><button [class.active]="section() === 'catalogs'" (click)="select('catalogs')"><i>▤</i> Catálogos</button><button [class.active]="section() === 'reports'" (click)="select('reports')"><i>▥</i> Reportes</button></nav>
       <span class="menu-label secondary-label">SISTEMA</span><nav><button [class.active]="section() === 'settings'" (click)="select('settings')"><i>⚙</i> Configuración</button></nav>
       <div class="review-box"><span>✓</span><strong>{{ pendingOrganizations().length }} instituciones</strong><p>esperan verificación.</p><button (click)="select('organizations')">Revisar ahora →</button></div>
       <button class="profile" (click)="openProfile()"><span>{{ (session()?.email || 'FS').slice(0, 1).toUpperCase() }}</span><div><strong>{{ session()?.email || 'Mi cuenta' }}</strong><small>Mi perfil · Administración</small></div><b>⌄</b></button>
     </aside>
 
     <section class="main-area">
-      <header class="desktop-topbar"><div><span>Administración</span><b>/</b><strong>{{ section() === 'dashboard' ? 'Dashboard' : section() === 'users' ? 'Usuarios' : section() === 'organizations' ? 'Instituciones' : section() === 'catalogs' ? 'Catálogos' : section() === 'reports' ? 'Reportes' : 'Configuración' }}</strong></div><div><button class="date-button">◷ Este mes⌄</button><button class="notification">♧<b></b></button></div></header>
+      <header class="desktop-topbar"><div><span>Administración</span><b>/</b><strong>{{ section() === 'dashboard' ? 'Dashboard' : section() === 'users' ? 'Usuarios' : section() === 'organizations' ? 'Instituciones' : section() === 'bans' ? 'Baneos' : section() === 'catalogs' ? 'Catálogos' : section() === 'reports' ? 'Reportes' : 'Configuración' }}</strong></div><div><button class="date-button">◷ Este mes⌄</button><app-notification-center /></div></header>
 
       @if (section() === 'dashboard') {
         <section class="page-title"><div><span class="eyebrow">VISTA GENERAL</span><h1>Dashboard administrativo</h1><p>Actividad e impacto de la red FoodShare.</p></div><button class="export-button" (click)="loadDashboard()">Actualizar datos</button></section>
@@ -42,7 +42,7 @@
         @else if (!usersError()) {
           <section class="data-table"><header><span>USUARIO</span><span>ROL PRINCIPAL</span><span>ORGANIZACI&#211;N</span><span>ESTADO</span><span>REGISTRO</span></header>
             @for (user of filteredUsers(); track user.id) {
-              <article><div class="person"><i class="avatar green-avatar">{{ user.fullName.slice(0, 2).toUpperCase() }}</i><strong>{{ user.fullName }}<small>{{ user.email }}</small></strong></div><span>{{ roleLabel(user.role) }}</span><span>{{ user.organizationName || '&#8212;' }}</span><em [class.active-status]="user.status === 'active'" [class.inactive-status]="user.status !== 'active'">{{ statusLabel(user.status) }}</em><span>{{ registrationDate(user.createdAt) }}</span></article>
+              <article><div class="person"><i class="avatar green-avatar">{{ user.fullName.slice(0, 2).toUpperCase() }}</i><strong>{{ user.fullName }}<small>{{ user.email }}</small></strong></div><span>{{ roleLabel(user.role) }}</span><span>{{ user.organizationName || '&#8212;' }}</span><em [class.active-status]="user.status === 'active'" [class.inactive-status]="user.status !== 'active'">{{ statusLabel(user.status) }}</em><span>{{ registrationDate(user.createdAt) }}</span><div class="action-menu"><button type="button" class="dots-button" (click)="toggleActionMenu('user:' + user.id)" [attr.aria-label]="'Acciones para ' + user.fullName">•••</button>@if (openActionMenu() === 'user:' + user.id) { <div class="action-popover"><button (click)="toggleUserBan(user)" [disabled]="actionLoading() === 'user:' + user.id">{{ user.status === 'inactive' ? 'Desbanear' : 'Banear' }}</button><button (click)="inspectUser(user)">Inspeccionar</button><button class="danger" (click)="deleteUser(user)" [disabled]="actionLoading() === 'user:' + user.id">Eliminar</button></div> }</div></article>
             } @empty {
               <p class="empty-admin-state">{{ users().length ? 'No hay usuarios que coincidan con esos filtros.' : 'Todav&#237;a no hay usuarios registrados.' }}</p>
             }
@@ -68,7 +68,7 @@
                   <div class="verify-actions"><button class="approve-action" (click)="approveOrganization(organization.id)" [disabled]="reviewingOrganizationId() === organization.id">&#10003; Aprobar</button><button class="deny-action" (click)="rejectOrganization(organization.id)" [disabled]="reviewingOrganizationId() === organization.id">Rechazar</button></div>
                 } @else {
                   <span class="organization-status" [class.approved]="organization.status === 'approved'" [class.rejected]="organization.status === 'rejected'">{{ organizationStatusLabel(organization.status) }}</span>
-                }
+                }<div class="action-menu"><button type="button" class="dots-button" (click)="toggleActionMenu('organization:' + organization.id)" [attr.aria-label]="'Acciones para ' + organization.organizationName">•••</button>@if (openActionMenu() === 'organization:' + organization.id) { <div class="action-popover"><button (click)="toggleOrganizationBan(organization)" [disabled]="actionLoading() === 'organization:' + organization.id">Banear</button><button (click)="inspectOrganization(organization)">Inspeccionar</button><button class="danger" (click)="deleteOrganization(organization)" [disabled]="actionLoading() === 'organization:' + organization.id">Eliminar</button></div> }</div>
               </article>
             } @empty {
               <article class="empty-organizations"><div><h2>No hay instituciones {{ organizationTab() === 'pending' ? 'pendientes' : organizationTab() === 'approved' ? 'verificadas' : 'rechazadas' }}</h2><p>Las instituciones correspondientes a este estado aparecer&#225;n aqu&#237;.</p></div></article>
@@ -76,6 +76,15 @@
           </section>
         }
       }
+
+      @if (section() === 'bans') {
+        <section class="page-title"><div><span class="eyebrow">CONTROL DE ACCESO</span><h1>Usuarios e instituciones baneadas</h1><p>Restaura el acceso de una cuenta cuando corresponda.</p></div></section>
+        @if (actionError()) { <p class="admin-error" role="alert">{{ actionError() }}</p> }
+        <section class="ban-grid"><article><h2>Usuarios baneados</h2>@for (user of bannedUsers(); track user.id) { <div class="ban-row"><div><strong>{{ user.fullName }}</strong><small>{{ user.email }}</small></div><button class="primary-action" (click)="toggleUserBan(user)" [disabled]="actionLoading() === 'user:' + user.id">Desbanear</button></div> } @empty { <p class="empty-admin-state">No hay usuarios baneados.</p> }</article><article><h2>Instituciones baneadas</h2>@for (organization of bannedOrganizations(); track organization.id) { <div class="ban-row"><div><strong>{{ organization.organizationName }}</strong><small>{{ organization.email }}</small></div><button class="primary-action" (click)="toggleOrganizationBan(organization)" [disabled]="actionLoading() === 'organization:' + organization.id">Desbanear</button></div> } @empty { <p class="empty-admin-state">No hay instituciones baneadas.</p> }</article></section>
+      }
+
+      @if (confirmation(); as item) { <div class="inspection-backdrop" (click)="cancelConfirmation()"><section class="confirmation-card" role="dialog" aria-modal="true" aria-labelledby="confirmation-title" (click)="$event.stopPropagation()"><span class="eyebrow">CONFIRMAR ACCIÓN</span><h2 id="confirmation-title">{{ item.message }}</h2><div class="confirmation-actions"><button type="button" class="primary-action" (click)="confirmAction()">{{ item.acceptLabel }}</button><button type="button" class="cancel-action" (click)="cancelConfirmation()">Cancelar</button></div></section></div> }
+      @if (inspection(); as item) { <div class="inspection-backdrop" (click)="closeInspection()"><section class="inspection-card" role="dialog" aria-modal="true" (click)="$event.stopPropagation()"><button class="inspection-close" type="button" (click)="closeInspection()" aria-label="Cerrar">×</button><span class="eyebrow">INSPECCIÓN</span><h2>{{ item.title }}</h2>@for (detail of item.details; track detail) { <p>{{ detail }}</p> }</section></div> }
 
       @if (section() === 'catalogs') {
         <section class="page-title"><div><span class="eyebrow">DATOS DE LA PLATAFORMA</span><h1>Cat&#225;logos</h1><p>Administra las opciones disponibles para registros y donaciones. Desactivar conserva el historial existente.</p></div><button class="export-button" (click)="loadCatalogs()">Actualizar</button></section>
@@ -94,7 +103,8 @@
       }
 
       @if (section() === 'reports') {
-        <section class="page-title"><div><span class="eyebrow">IMPACTO Y RESULTADOS</span><h1>Reportes</h1><p>Resumen de donaciones y entregas registradas en Supabase.</p></div><div class="report-controls"><select aria-label="Periodo del reporte" [value]="reportPeriod()" (change)="setReportPeriod($event)"><option value="month">Este mes</option><option value="quarter">Ultimos 3 meses</option><option value="halfYear">Ultimos 6 meses</option><option value="year">Este ano</option></select><button class="export-button" (click)="loadReport()">Actualizar</button><button class="primary-action" (click)="exportReport()" [disabled]="!report() || reportLoading()">Descargar CSV</button></div></section>
+        <section class="page-title"><div><span class="eyebrow">IMPACTO Y RESULTADOS</span><h1>Reportes</h1><p>Resumen de donaciones y entregas registradas en Supabase.</p></div><div class="report-controls"><select aria-label="Periodo del reporte" [value]="reportPeriod()" (change)="setReportPeriod($event)" [disabled]="reportLoading()"><option value="month">Este mes</option><option value="quarter">Ultimos 3 meses</option><option value="halfYear">Ultimos 6 meses</option><option value="year">Este ano</option></select><button class="export-button" (click)="loadReport()" [disabled]="reportLoading()">{{ reportLoading() ? 'Actualizando...' : 'Actualizar' }}</button><button class="export-button" (click)="exportExcel()" [disabled]="!report()?.donations?.length || reportLoading() || reportExporting()">{{ excelExporting() ? 'Generando Excel...' : 'Descargar Excel' }}</button><button class="export-button" (click)="exportPdf()" [disabled]="!report()?.donations?.length || reportLoading() || reportExporting()">Descargar PDF</button></div></section>
+        @if (reportNotice()) { <p class="settings-toast" role="status">{{ reportNotice() }}</p> }
         @if (reportError()) { <p class="admin-error" role="alert">{{ reportError() }}</p> }
         @if (reportLoading()) { <p class="empty-admin-state">Generando reporte desde Supabase...</p> }
         @if (report(); as data) {

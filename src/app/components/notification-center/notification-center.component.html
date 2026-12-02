@@ -1,0 +1,30 @@
+<div class="notification-center">
+  <button class="notification-trigger" type="button" (click)="toggle()" aria-label="Notificaciones" [attr.aria-expanded]="open()">
+    ♧ @if (unreadCount() > 0) { <span class="notification-count">{{ unreadCount() > 99 ? '99+' : unreadCount() }}</span> }
+  </button>
+  @if (open()) {
+    <section class="notification-popover" aria-label="Notificaciones">
+      <header><div><strong>Notificaciones</strong><small>{{ unreadCount() }} sin leer</small></div><div class="header-actions">
+        @if (unreadCount() > 0) { <button type="button" (click)="markAllRead()" [disabled]="busyId() === 'all'">Marcar todas vistas</button> }
+        <button class="close" type="button" (click)="open.set(false)" aria-label="Cerrar">×</button>
+      </div></header>
+      @if (error()) { <p class="notification-error" role="alert">{{ error() }}</p> }
+      @if (loading()) { <p class="notification-empty">Cargando notificaciones…</p> }
+      @else if (!notifications().length && !error()) { <p class="notification-empty">No tienes notificaciones todavía.</p> }
+      @else {
+        <div class="notification-list">
+          @for (item of notifications(); track item.id) {
+            <article [class.unread]="!item.readAt">
+              <span class="unread-dot" aria-hidden="true"></span>
+              <div class="notification-copy"><strong>{{ item.title }}</strong><p>{{ item.message }}</p><time>{{ formatDate(item.createdAt) }}</time></div>
+              <div class="notification-actions">
+                @if (!item.readAt) { <button type="button" (click)="markRead(item)" [disabled]="busyId() === item.id" aria-label="Marcar como vista">✓</button> }
+                <button type="button" class="delete" (click)="remove(item)" [disabled]="busyId() === item.id" aria-label="Borrar notificación">×</button>
+              </div>
+            </article>
+          }
+        </div>
+      }
+    </section>
+  }
+</div>
