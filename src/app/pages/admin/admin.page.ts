@@ -1,11 +1,12 @@
 import { Component, computed, inject, signal } from '@angular/core';
 import { IonContent } from '@ionic/angular';
+import { FormsModule } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
 import ExcelJS from 'exceljs';
 import { NotificationCenterComponent } from '../../components/notification-center/notification-center.component';
-import { AccountProfile, AdminDashboardSnapshot, AdminReportSnapshot, AdminUser, AppRole, AuthService, FoodCategory, OrganizationApplication, OrganizationApplicationStatus, OrganizationCategory } from '../../services/auth.service';
+import { AccountProfile, AdminDashboardSnapshot, AdminReportSnapshot, AdminUser, AppRole, AuthService, FoodCategory, FoodShareIncident, OrganizationApplication, OrganizationApplicationStatus, OrganizationCategory } from '../../services/auth.service';
 
-type AdminSection = 'dashboard' | 'users' | 'organizations' | 'bans' | 'catalogs' | 'reports' | 'settings';
+type AdminSection = 'dashboard' | 'users' | 'organizations' | 'bans' | 'catalogs' | 'reports' | 'incidents' | 'settings';
 type SettingsSubsection = null | 'account' | 'notifications' | 'locale' | 'security';
 type Confirmation = { message: string; acceptLabel: string; execute: () => void };
 
@@ -13,7 +14,7 @@ type Confirmation = { message: string; acceptLabel: string; execute: () => void 
   selector: 'app-admin',
   templateUrl: './admin.page.html',
   styleUrls: ['./admin.page.scss'],
-  imports: [IonContent, RouterLink, NotificationCenterComponent],
+  imports: [IonContent, RouterLink, FormsModule, NotificationCenterComponent],
 })
 export class AdminPage {
   private readonly router = inject(Router);
@@ -28,6 +29,17 @@ export class AdminPage {
   readonly reportNotice = signal('');
   readonly reportError = signal('');
   readonly reportPeriod = signal<'month' | 'quarter' | 'halfYear' | 'year'>('month');
+  readonly incidents = signal<FoodShareIncident[]>([]);
+  readonly incidentStatusFilter = signal('');
+  readonly incidentCategoryFilter = signal('');
+  readonly incidentFromFilter = signal('');
+  readonly incidentToFilter = signal('');
+  readonly incidentLoading = signal(false);
+  readonly incidentError = signal('');
+  readonly incidentNotice = signal('');
+  readonly incidentBusy = signal<string | null>(null);
+  readonly evaluationWindowDays = signal(14);
+  readonly savingEvaluationWindow = signal(false);
   readonly foodCategories = signal<FoodCategory[]>([]);
   readonly organizationCategories = signal<OrganizationCategory[]>([]);
   readonly catalogLoading = signal(false);
@@ -123,7 +135,68 @@ export class AdminPage {
     this.settingsSubsection.set(null);
     this.settingsSaved.set(false);
     if (section === 'reports') this.loadReport();
+    if (section === 'incidents') void this.loadIncidents();
   }
+
+  async loadIncidents(): Promise<void> {
+    this.incidentLoading.set(true); this.incidentError.set('');
+    try { const [incidents, days] = await Promise.all([this.auth.loadAdminIncidents({ status: this.incidentStatusFilter(), category: this.incidentCategoryFilter(), from: this.incidentFromFilter() ? new Date(`${this.incidentFromFilter()}T00:00:00`).toISOString() : '', to: this.incidentToFilter() ? new Date(`${this.incidentToFilter()}T23:59:59.999`).toISOString() : '' }), this.auth.loadReputationEvaluationWindow()]); this.incidents.set(incidents); this.evaluationWindowDays.set(days); }
+    catch (error) { this.incidentError.set(error instanceof Error ? error.message : 'No se pudieron cargar las incidencias.'); }
+    finally { this.incidentLoading.set(false); }
+  }
+
+  async updateIncident(incident: FoodShareIncident, status: string): Promise<void> {
+    const publicMessage = window.prompt(status === 'waiting_for_info' ? '¿Qué información necesitas? Este mensaje será visible para quien reportó.' : 'Mensaje visible para la persona que reportó (opcional):');
+    if (publicMessage === null) return;
+    const internalNote = window.prompt('Nota interna del equipo (opcional, solo administración):');
+    if (internalNote === null) return;
+    if (status === 'dismissed' && !window.confirm('¿Cerrar y descartar este reporte?')) return;
+    if (status === 'waiting_for_info' && !publicMessage.trim()) { this.incidentError.set('Escribe la información solicitada antes de cambiar el estado.'); return; }
+    const decision = status === 'resolved' || status === 'dismissed' ? window.prompt('Decisión documentada:') : '';
+    if ((status === 'resolved' || status === 'dismissed') && !decision?.trim()) { this.incidentError.set('La decisión documentada es obligatoria para cerrar el caso.'); return; }
+    const resolutionSummary = status === 'resolved' || status === 'dismissed' ? window.prompt('Resumen de cierre visible para la persona:') : '';
+    if ((status === 'resolved' || status === 'dismissed') && !resolutionSummary?.trim()) { this.incidentError.set('El resumen visible de cierre es obligatorio.'); return; }
+    this.incidentBusy.set(incident.id); this.incidentError.set(''); this.incidentNotice.set('');
+    try {
+      await this.auth.updateAdminIncident({ id: incident.id, status, publicMessage, internalNote: internalNote || '', decision: decision || '', resolutionSummary: resolutionSummary || '' });
+      this.incidentNotice.set('El caso se actualizó. Se notificó a la persona si agregaste un mensaje visible.');
+      await this.loadIncidents();
+    } catch (error) { this.incidentError.set(error instanceof Error ? error.message : 'No se pudo actualizar el caso.'); }
+    finally { this.incidentBusy.set(null); }
+  }
+
+  async openIncidentEvidence(incident: FoodShareIncident): Promise<void> {
+    const path = incident['evidence_path']; if (typeof path !== 'string' || !path) return;
+    try { const url = await this.auth.getAdminIncidentEvidenceUrl(path); window.open(url, '_blank', 'noopener'); }
+    catch (error) { this.incidentError.set(error instanceof Error ? error.message : 'No se pudo abrir la evidencia privada.'); }
+  }
+
+  async moderateReportedComment(incident: FoodShareIncident): Promise<void> {
+    const id = String(incident['context_id'] ?? '');
+    if (!id || incident['context_type'] !== 'reputation') return;
+    const reason = window.prompt('Motivo documentado para moderar este comentario:');
+    if (reason === null) return;
+    if (reason.trim().length < 5) { this.incidentError.set('El motivo de moderación debe tener al menos 5 caracteres.'); return; }
+    try { await this.auth.moderateReputation(id, true, reason.trim()); this.incidentNotice.set('El comentario quedó oculto. La puntuación se mantiene sin cambios.'); }
+    catch (error) { this.incidentError.set(error instanceof Error ? error.message : 'No se pudo moderar el comentario.'); }
+  }
+
+  async saveEvaluationWindow(): Promise<void> {
+    this.savingEvaluationWindow.set(true); this.incidentError.set(''); this.incidentNotice.set('');
+    try { await this.auth.saveReputationEvaluationWindow(this.evaluationWindowDays()); this.incidentNotice.set('Plazo de evaluación actualizado.'); }
+    catch (error) { this.incidentError.set(error instanceof Error ? error.message : 'No se pudo guardar el plazo.'); }
+    finally { this.savingEvaluationWindow.set(false); }
+  }
+
+  incidentPublicEvents(incident: FoodShareIncident): { event_type: string; to_status: string | null; public_message: string; created_at: string }[] {
+    const events = incident['events'];
+    return Array.isArray(events) ? events.filter((event): event is {event_type:string;to_status:string|null;public_message:string;created_at:string} => !!event && typeof event === 'object' && typeof (event as Record<string,unknown>)['public_message'] === 'string') as {event_type:string;to_status:string|null;public_message:string;created_at:string}[] : [];
+  }
+
+  incidentStatusLabel(rawStatus: unknown): string { const status = String(rawStatus ?? ''); return ({ submitted: 'Recibido', open: 'Recibido', in_review: 'En revisión', waiting_for_info: 'Espera información', resolved: 'Resuelto', dismissed: 'Descartado' } as Record<string,string>)[status] ?? status; }
+  incidentShortId(incident: FoodShareIncident): string { return String(incident['id'] ?? '').slice(0,8); }
+  incidentCreatedAt(incident: FoodShareIncident): string { return String(incident['created_at'] ?? ''); }
+  incidentCategoryLabel(rawCategory: unknown): string { const category = String(rawCategory ?? ''); return ({ delivery: 'Entrega', food_safety: 'Seguridad alimentaria', harassment: 'Acoso', fraud: 'Fraude', abuse: 'Abuso', profile: 'Perfil', other: 'Otro' } as Record<string,string>)[category] ?? category; }
 
   toggleMenu(): void {
     this.menuOpen.update((open) => !open);
@@ -574,7 +647,7 @@ export class AdminPage {
     const banned = user.status !== 'inactive';
     this.confirmation.set({
       message: `${banned ? '¿Banear' : '¿Desbanear'} a ${user.fullName}?`, acceptLabel: banned ? 'Banear' : 'Desbanear',
-      execute: () => this.updateAction(`user:${user.id}`, this.auth.setUserBanned(user.id, banned), () => this.users.update((items) => items.map((item) => item.id === user.id ? { ...item, status: banned ? 'inactive' : 'active' } : item))),
+      execute: () => { const reason = window.prompt('Motivo obligatorio para la bitácora administrativa (mínimo 10 caracteres):'); if (reason === null) return; if (reason.trim().length < 10) { window.alert('Escribe un motivo de al menos 10 caracteres.'); return; } this.updateAction(`user:${user.id}`, this.auth.setUserBanned(user.id, banned, reason.trim()), () => this.users.update((items) => items.map((item) => item.id === user.id ? { ...item, status: banned ? 'inactive' : 'active' } : item))); },
     });
   }
 
@@ -582,7 +655,7 @@ export class AdminPage {
     const banned = organization.accountStatus !== 'inactive';
     this.confirmation.set({
       message: `${banned ? '¿Banear' : '¿Desbanear'} a ${organization.organizationName}?`, acceptLabel: banned ? 'Banear' : 'Desbanear',
-      execute: () => this.updateAction(`organization:${organization.id}`, this.auth.setOrganizationBanned(organization.id, banned), () => this.organizations.update((items) => items.map((item) => item.id === organization.id ? { ...item, accountStatus: banned ? 'inactive' : 'active' } : item))),
+      execute: () => { const reason = window.prompt('Motivo obligatorio para la bitácora administrativa (mínimo 10 caracteres):'); if (reason === null) return; if (reason.trim().length < 10) { window.alert('Escribe un motivo de al menos 10 caracteres.'); return; } this.updateAction(`organization:${organization.id}`, this.auth.setOrganizationBanned(organization.id, banned, reason.trim()), () => this.organizations.update((items) => items.map((item) => item.id === organization.id ? { ...item, accountStatus: banned ? 'inactive' : 'active' } : item))); },
     });
   }
 

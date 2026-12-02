@@ -31,6 +31,7 @@
           <span class="conversation-avatar">{{ activeThread.conversation.otherParticipantName.slice(0, 1).toUpperCase() }}</span>
           <div><h2>{{ activeThread.conversation.otherParticipantName }}</h2><p>{{ roleLabel(activeThread.conversation) }}</p></div>
           <span class="secure-note">Conversación privada</span>
+          <a class="report-context-link" [routerLink]="['/app/trust']" [queryParams]="{contextType:'conversation',contextId:activeThread.conversation.id}">Reportar</a>
         </header>
         <div class="message-list" aria-live="polite" aria-relevant="additions text">
           @if (activeThread.messages.length === 0) { <div class="first-message"><span class="empty-icon">✦</span><strong>Empieza la conversación</strong><p>Comparte lo que necesitas coordinar. Solo los participantes de esta conversación pueden leer estos mensajes.</p></div> }

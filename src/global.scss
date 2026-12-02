@@ -92,3 +92,5 @@ body { font-family: 'Poppins', Arial, sans-serif; }
 .side-nav button:focus-visible{outline:2px solid #2b8050;outline-offset:2px}
 .sidebar-help strong{color:#294934}
 .organization-card strong{color:#193d2e}
+
+.report-context-link{display:inline-flex;align-items:center;gap:5px;color:#1c7548;font-size:12px;font-weight:650;text-decoration:none}.report-context-link:hover{text-decoration:underline}.report-context-link:focus-visible{outline:3px solid #f89a3b;outline-offset:3px;border-radius:4px}

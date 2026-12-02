@@ -10,6 +10,7 @@
         <button [class.active]="section() === 'deliveries'" (click)="select('deliveries')"><i>⌖</i> Mis entregas @if (activeCount() > 0) {<b>{{ activeCount() }}</b>}</button>
         <button [class.active]="section() === 'organizations'" (click)="select('organizations')"><i>♡</i> Organizaciones</button>
         <button [class.active]="section() === 'history'" (click)="select('history')"><i>◷</i> Historial</button>
+        <button routerLink="/app/trust"><i>♡</i> Reputación y reportes</button>
       </nav>
       <div class="availability">
         <div><span>Disponibilidad</span><label><input type="checkbox" [checked]="isAvailable()" [disabled]="togglingAvailability()" (change)="toggleAvailability($event)" /><i></i></label></div>
@@ -89,7 +90,7 @@
                     <p>{{ delivery.donorName }} <b>→</b> {{ delivery.beneficiaryName }}</p>
                     <small>{{ delivery.quantity }} {{ delivery.unit }}</small>
                   </div>
-                  <button (click)="openDetail(delivery)">Ver detalle →</button>
+                  <button (click)="openDetail(delivery)">Ver detalle →</button><a class="report-context-link" [routerLink]="['/app/trust']" [queryParams]="{contextType:'delivery',contextId:delivery.id}">Reportar problema</a>
                 </article>
               }
             </section>

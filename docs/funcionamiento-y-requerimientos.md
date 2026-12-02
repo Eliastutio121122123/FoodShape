@@ -1,6 +1,6 @@
 ﻿# FoodShare: funcionamiento, requerimientos y estado
 
-**Estado revisado:** 30 de noviembre de 2026.
+**Estado revisado:** 2 de diciembre de 2026.
 
 ## Notificaciones por correo
 
@@ -224,9 +224,9 @@ La conectividad HTTP y CORS se comprobo parcialmente desde el entorno local. El 
 
 ### Resumen de las 30 funcionalidades
 
-- **Completadas y verificadas de extremo a extremo:** 0 de 30. Ninguna se marca como completa hasta comprobar también permisos, persistencia y comportamiento en el proyecto Supabase remoto.
-- **Parciales:** 1–16, 18–19, 21–25 y 28–30. Varias ya funcionan en el código —por ejemplo, publicar y buscar donaciones, enviar/revisar solicitudes y confirmar recepción—, pero aún tienen tareas o validaciones remotas descritas en las filas.
-- **Pendientes:** 17 (asignación de voluntarios), 20 (notificaciones persistentes por eventos), 26 (puntuación/reputación) y 27 (incidencias/reportes).
+- **Completadas y verificadas por el usuario:** 5 de 30: 17 (asignación de voluntarios), 18 (horarios), 19 (recogida y entrega), 20 (notificaciones) y 22 (registro de entregas). El usuario confirmó el ciclo de entrega y las notificaciones en su entorno.
+- **Parciales:** 1–16, 21, 23–30. Varias ya funcionan en el código —por ejemplo, publicar y buscar donaciones, enviar/revisar solicitudes, evaluar y reportar incidencias—, pero aún tienen tareas o validaciones remotas descritas en las filas.
+- **Pendientes de implementación:** ninguno en la lista de 30. Algunas funciones siguen pendientes de aplicar o validar en el entorno Supabase remoto.
 
 “Parcial” no significa que no se haya trabajado: la columna de situación detalla lo implementado y lo que falta. La falta de validación de una migración remota se señala expresamente, sin asumir que la base desplegada tenga el mismo estado que el código.
 
@@ -289,7 +289,7 @@ Estados usados:
 |---|---|---|---|
 | 20 | Notificaciones a usuarios | Implementado | Las notificaciones por correo están operativas según confirmación del usuario; se apoyan en la cola persistente y en eventos del sistema. La recuperación de contraseña usa los correos de autenticación de Supabase y también está confirmada como funcional. |
 | 21 | Historial de donaciones y solicitudes | Parcial | El historial del donante y las entregas recibidas de la beneficiaria consultan los registros persistentes disponibles; otras vistas genÃ©ricas pueden seguir usando memoria. |
-| 27 | GestiÃ³n de incidencias o reportes | Pendiente | La tabla `incidents` estÃ¡ definida; faltan formularios, consultas y gestiÃ³n desde la aplicaciÃ³n. |
+| 27 | GestiÃ³n de incidencias o reportes | Parcial | Pantalla autenticada de reportes, evidencia privada, consulta de estado y sección administrativa con filtros y decisiones auditables. Requiere aplicar y validar `20261202120000_foodshare_reputation_incidents.sql` en Supabase. |
 
 ### 3.7 AdministraciÃ³n, reportes y plataforma
 
@@ -304,7 +304,7 @@ Estados usados:
 | # | Requerimiento | Estado | SituaciÃ³n actual |
 |---|---|---|---|
 | 23 | Estadisticas e impacto | Parcial | El dashboard y reportes consultan donaciones y entregas desde Supabase. El peso se estima solo para kg, g y lb; faltan indicadores de impacto completos y confirmar datos historicos en el proyecto remoto. |
-| 26 | PuntuaciÃ³n o reputaciÃ³n | Pendiente | La tabla `reputations` estÃ¡ definida; faltan flujos para evaluar y consultar reputaciones. |
+| 26 | PuntuaciÃ³n o reputaciÃ³n | Parcial | Evaluaciones ligadas a entregas recibidas, resúmenes anónimos, criterios, plazo configurable y moderación de comentarios. Requiere aplicar y validar `20261202120000_foodshare_reputation_incidents.sql` en Supabase. |
 
 ## 4. Funciones conectadas actualmente
 
@@ -341,7 +341,7 @@ Los paneles dedicados de donantes, beneficiarias y voluntarios usan `AuthService
 1. **Completar la revisión por roles:** recorrer registro, acceso, solicitudes, cancelaciones permitidas, asignación y recepción con cuentas de donante, beneficiaria, voluntario y administración.
 2. **Completar el perfil institucional y voluntario:** permitir editar los datos correspondientes con validación y permisos RLS.
 3. **Revisar el estado remoto de las demás migraciones** que no están marcadas como aplicadas en las secciones de este documento.
-4. **Completar incidencias y reputación:** las tablas existen, pero faltan flujos de usuario para registrar, gestionar y consultar estos datos.
+4. **Aplicar y validar reputación e incidencias:** la interfaz y el flujo SQL están preparados en `20261202120000_foodshare_reputation_incidents.sql`; falta aplicar la migración y validar los casos reales en el proyecto Supabase.
 5. **Mejorar el mapa:** facilitar que las organizaciones corrijan sus coordenadas y completar ubicaciones que aún no tengan precisión de dirección.
 6. **Preparar el despliegue:** verificar permisos RLS por rol, configuración segura de secretos y funcionamiento en móviles y escritorio.
 
@@ -362,3 +362,13 @@ Los paneles dedicados de donantes, beneficiarias y voluntarios usan `AuthService
 - **Configuración en rutas internas:** `runtime-config.js` debe cargarse desde `/assets/runtime-config.js`. Una ruta relativa podía buscar el archivo bajo `/app/assets/` al recargar una URL profunda como `/app/profile`, dejar activo el valor de reserva `your_project_ref` y hacer que el guard confundiera una falla de configuración con una sesión cerrada.
 - **Fotos de perfil:** la foto se sube al bucket público `foodshare-avatars`, con límite de 2 MB y políticas que restringen la escritura a la carpeta del UID autenticado. `profiles.avatar_path` conserva solo la ruta corta; la URL pública se genera desde Storage. Aplicar `supabase/migrations/20261104000000_foodshare_profile_avatars_storage.sql` al proyecto Supabase antes de desplegar esta versión. Nunca guardar el Data URL de la imagen en Auth metadata ni en una columna de perfil.
 - **Migración de voluntarios:** `supabase/migrations/20261103000000_activate_existing_volunteers.sql` repara perfiles de voluntarios pendientes y crea perfiles faltantes. No se confirmó su aplicación al proyecto remoto durante esta revisión.
+
+## Reputación e incidencias (implementación preparada el 2 de diciembre de 2026)
+
+- Se añadió la pantalla autenticada `/app/trust`, accesible desde la navegación de beneficiarias, donantes, voluntarios y personas. Resume la reputación del perfil y de la organización por separado, muestra promedio, cantidad y criterios destacados, y presenta evaluaciones pendientes solo después de la confirmación de recepción.
+- Las evaluaciones usan puntuación de 1 a 5, criterios de comunicación, cumplimiento y trato/cuidado, con comentario opcional. El plazo inicial es 14 días y se guarda en `platform_settings`. La escritura se valida en PostgreSQL: participantes de la entrega, recepción confirmada, destino distinto al evaluador y unicidad por entrega/evaluador/destino. Los comentarios publicados no incluyen el nombre del evaluador; una calificación baja no genera sanciones automáticas.
+- Una entrega confirmada genera una notificación interna de evaluación pendiente. Una evaluación recibida avisa a quien representa el perfil u organización evaluada. Los correos usan la cola y la Edge Function ya configuradas.
+- La misma pantalla permite enviar reportes generales o vinculados a un contexto recibido por parámetros de ruta; ofrece categorías, descripción y evidencia opcional privada (imagen/PDF, hasta 10 MB). La persona reportante consulta el estado y el resumen visible de cierre; los eventos internos y las notas administrativas no se exponen por esa consulta.
+- Administración tiene una nueva sección **Incidencias**, separada de **Reportes** estadísticos. Incluye filtros por estado, categoría y fechas, consulta de contexto y datos del reportante, apertura autorizada de evidencia, actualización de estado, notas internas, solicitud de información y cierre con decisión y resumen documentados.
+- La migración agrega columnas a `reputations` e `incidents` sin duplicarlas, una bitácora privada de eventos, auditoría de suspensiones y un bucket privado para evidencia. Las escrituras pasan por RPC con controles de participante y administración; las tablas no permiten insertar/editar incidentes y evaluaciones directamente desde el cliente.
+- **Pendiente de operación:** no se ejecutó la migración remota. Antes de usar la pantalla, revisa y aplica `supabase/migrations/20261202120000_foodshare_reputation_incidents.sql` en el proyecto Supabase; luego prueba evaluación de una entrega recibida, reporte general, actualización desde administración y acceso a evidencia con las cuentas correspondientes. La verificación remota depende de aplicar ese archivo y confirmar el flujo real.

@@ -69,6 +69,11 @@ export const routes: Routes = [
     loadComponent: () => import('./pages/chat/chat.page').then((m) => m.ChatPage),
   },
   {
+    path: 'app/trust',
+    canActivate: [authGuard],
+    loadComponent: () => import('./pages/trust/trust.page').then((m) => m.TrustPage),
+  },
+  {
     path: 'app/:role',
     canActivate: [roleGuard],
     loadComponent: () => import('./pages/workspace/workspace.page').then((m) => m.WorkspacePage),

@@ -1,0 +1,44 @@
+<ion-content>
+  <div class="trust-shell">
+    <header class="topbar"><a routerLink="/" class="brand">🥗 <strong>FoodShare</strong></a><a routerLink="/app/profile">Mi perfil</a></header>
+    <main>
+      <a class="back" routerLink="/">← Volver a FoodShare</a>
+      <section class="intro"><span>CONFIANZA Y SEGURIDAD</span><h1>Tu experiencia ayuda a la comunidad</h1><p>Comparte cómo fue una entrega o cuéntanos si algo necesita atención.</p></section>
+      @if (notice()) { <p class="notice" role="status">{{ notice() }}</p> }
+      @if (error()) { <p class="error" role="alert">{{ error() }}</p> }
+      @if (loading()) { <section class="panel loading">Cargando tus evaluaciones y reportes…</section> }
+      @else {
+        <section class="panel"><div class="section-head"><div><span class="eyebrow">REPUTACIÓN</span><h2>Confianza construida en comunidad</h2><p>Promedios y opiniones anónimas de entregas confirmadas.</p></div></div><div class="summary-grid">
+          @for (summary of summaries(); track summary.label) { <article class="summary-card"><span>{{ summary.label }}</span><strong>{{ summary.average === null ? '—' : summary.average + ' / 5' }}</strong><small>{{ summary.count }} {{ summary.count === 1 ? 'evaluación' : 'evaluaciones' }}</small>@if (summary.criteria.length) { <div class="criteria"><b>Criterios mejor valorados</b>@for (criterion of summary.criteria.slice(0,3); track criterion.name) { <span>{{ criterion.name }} · {{ criterion.average }}/5</span> }</div> }@for (review of summary.reviews; track review.id) { @if (review.comment) { <div class="public-review"><span>“{{ review.comment }}” · {{ review.score }}/5</span><a [routerLink]="['/app/trust']" [queryParams]="{contextType:'reputation',contextId:review.id,category:'abuse'}">Reportar comentario</a></div> } }</article> }
+        </div></section>
+        <section class="panel"><div class="section-head"><div><span class="eyebrow">DESPUÉS DE UNA ENTREGA</span><h2>Evaluaciones pendientes</h2><p>Solo puedes evaluar entregas recibidas y confirmadas. Tienes 14 días.</p></div></div>
+          @for (task of tasks(); track task.delivery_id + task.target_id) {
+            <article class="task"><div class="task-head"><div><strong>{{ task.food_name }}</strong><p>Evaluación para <b>{{ task.target_name }}</b> · {{ task.target_type === 'organization' ? 'Organización' : 'Persona' }}</p></div><span class="tag">Entrega confirmada</span></div>
+              @if (task.saved) { <div class="success">Gracias por compartir tu experiencia.</div> } @else {
+                <div class="rating-row"><label>Calificación general <select [(ngModel)]="task.score" [name]="'score-' + task.delivery_id + task.target_id"><option [ngValue]="5">5 · Excelente</option><option [ngValue]="4">4 · Muy bien</option><option [ngValue]="3">3 · Bien</option><option [ngValue]="2">2 · Regular</option><option [ngValue]="1">1 · Necesita mejorar</option></select></label>
+                  <label>Comunicación <select [(ngModel)]="task.communication" [name]="'communication-' + task.delivery_id + task.target_id"><option [ngValue]="5">5</option><option [ngValue]="4">4</option><option [ngValue]="3">3</option><option [ngValue]="2">2</option><option [ngValue]="1">1</option></select></label>
+                  <label>Cumplimiento <select [(ngModel)]="task.reliability" [name]="'reliability-' + task.delivery_id + task.target_id"><option [ngValue]="5">5</option><option [ngValue]="4">4</option><option [ngValue]="3">3</option><option [ngValue]="2">2</option><option [ngValue]="1">1</option></select></label>
+                  <label>Trato y cuidado <select [(ngModel)]="task.care" [name]="'care-' + task.delivery_id + task.target_id"><option [ngValue]="5">5</option><option [ngValue]="4">4</option><option [ngValue]="3">3</option><option [ngValue]="2">2</option><option [ngValue]="1">1</option></select></label></div>
+                <label class="field">Comentario opcional<textarea [(ngModel)]="task.comment" [name]="'comment-' + task.delivery_id + task.target_id" maxlength="1500" placeholder="¿Qué salió bien? ¿Qué podríamos mejorar?"></textarea></label>
+                <p class="privacy">Tu nombre no aparecerá junto a la evaluación. Las calificaciones no aplican sanciones automáticas.</p>
+                @if (task.error) { <p class="error">{{ task.error }}</p> }<button class="primary" (click)="submitRating(task)" [disabled]="task.saving">{{ task.saving ? 'Enviando…' : 'Enviar evaluación' }}</button>
+              }
+            </article>
+          } @empty { <div class="empty">No tienes evaluaciones pendientes. Podrás evaluar después de confirmar una entrega.</div> }
+        </section>
+
+        <section class="panel"><div class="section-head"><div><span class="eyebrow">¿NECESITAS AYUDA?</span><h2>Reportar un problema</h2><p>El equipo de FoodShare revisará tu caso. Los reportes y adjuntos son privados.</p></div></div>
+          <form (ngSubmit)="submitIncident()"><div class="form-row"><label class="field">Motivo<select [ngModel]="category()" (ngModelChange)="category.set($event)" name="category"><option value="other">Otro</option><option value="delivery">Problema con una entrega</option><option value="food_safety">Seguridad de los alimentos</option><option value="harassment">Acoso o conducta inapropiada</option><option value="fraud">Fraude</option><option value="abuse">Abuso</option><option value="profile">Problema con un perfil</option></select></label><label class="field">Contexto<input [value]="contextLabel()" readonly aria-describedby="context-help" /><small id="context-help">Si abriste el reporte desde una entrega, solicitud, perfil o chat, quedará vinculado aquí.</small></label></div>
+            <label class="field">¿Qué ocurrió?<textarea [ngModel]="description()" (ngModelChange)="description.set($event)" name="description" required minlength="10" maxlength="5000" placeholder="Describe los hechos de forma clara."></textarea></label>
+            <label class="field">Evidencia opcional <input type="file" accept="image/jpeg,image/png,image/webp,application/pdf" (change)="onFile($event)" /><small>Imagen o PDF, máximo 10 MB. Solo lo verá el equipo autorizado.</small></label>
+            <button class="primary" type="submit" [disabled]="saving() || description().trim().length < 10">{{ saving() ? 'Enviando…' : 'Enviar reporte' }}</button>
+          </form>
+        </section>
+
+        <section class="panel"><div class="section-head"><div><span class="eyebrow">SEGUIMIENTO</span><h2>Mis reportes</h2></div><button class="secondary" (click)="load()">Actualizar</button></div>
+          @for (incident of incidents(); track incident.id) { <article class="incident"><div class="task-head"><div><strong>{{ categoryLabel(incident.category) }}</strong><p>Enviado {{ incident.created_at | date:'d MMM y, HH:mm' }}</p></div><span class="tag" [class.tag-green]="incident.status === 'resolved'">{{ statusLabel(incident.status) }}</span></div><p>{{ incident.description }}</p>@for (event of publicEvents(incident); track event.created_at) { <div class="response"><b>Mensaje de FoodShare</b><p>{{ event.public_message }}</p></div> }@if (incident.resolution_summary) { <div class="response"><b>Resumen de cierre</b><p>{{ incident.resolution_summary }}</p></div> }</article> } @empty { <div class="empty">Todavía no has enviado reportes.</div> }
+        </section>
+      }
+    </main>
+  </div>
+</ion-content>

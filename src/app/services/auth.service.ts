@@ -324,6 +324,8 @@ export interface RegistrationPayload {
   organizationName?: string; rnc?: string; phone: string; address?: string; city?: string; profileType?: string;
   transportType?: string; otherTransportType?: string; availabilityZone?: string; agreementAccepted?: boolean;
 }
+export interface ReputationTask { delivery_id: string; target_type: 'profile' | 'organization'; target_id: string; target_name: string; food_name: string; confirmed_at: string; }
+export interface FoodShareIncident { id: string; category: string; context_type: string; context_id: string | null; description: string; status: string; decision?: string | null; resolution_summary?: string | null; created_at: string; updated_at?: string; [key: string]: unknown; }
 
 const roles: AppRole[] = ['admin', 'donor', 'beneficiary', 'volunteer', 'person'];
 
@@ -385,6 +387,89 @@ export class AuthService {
       message: decodeEscapedUnicode(row.message).replace(/\s*\[\[donation:[0-9a-f-]{36}\]\]\s*/ig, '').trim(),
       createdAt: row.created_at, readAt: row.read_at, relatedDonationId: donationIds.get(row.id) ?? null,
     }));
+  }
+
+  async loadReputationTasks(): Promise<ReputationTask[]> {
+    const { data, error } = await this.supabase.rpc('get_foodshare_reputation_tasks');
+    if (error) throw error;
+    return (data ?? []) as ReputationTask[];
+  }
+
+  async loadMyReputationSummaries(): Promise<{ label: string; data: Record<string, unknown> }[]> {
+    const { data: { user }, error: userError } = await this.supabase.auth.getUser();
+    if (userError || !user) throw userError ?? new Error('Inicia sesión para consultar tu reputación.');
+    const summaries: { label: string; data: Record<string, unknown> }[] = [];
+    const { data: profile, error: profileError } = await this.supabase.rpc('get_foodshare_reputation_summary', { p_target_type: 'profile', p_target_id: user.id });
+    if (profileError) throw profileError;
+    summaries.push({ label: 'Tu perfil', data: profile as Record<string, unknown> });
+    const { data: organization, error: organizationError } = await this.supabase.from('organizations').select('id,name').eq('owner_id', user.id).maybeSingle();
+    if (organizationError) throw organizationError;
+    if (organization?.id) {
+      const { data, error } = await this.supabase.rpc('get_foodshare_reputation_summary', { p_target_type: 'organization', p_target_id: organization.id });
+      if (error) throw error;
+      summaries.push({ label: `Organización: ${organization.name}`, data: data as Record<string, unknown> });
+    }
+    return summaries;
+  }
+
+  async submitReputation(input: { deliveryId: string; targetType: 'profile' | 'organization'; targetId: string; score: number; criteria: Record<string, number>; comment: string }): Promise<void> {
+    const { error } = await this.supabase.rpc('submit_foodshare_reputation', { p_delivery_id: input.deliveryId, p_target_type: input.targetType, p_target_id: input.targetId, p_score: input.score, p_criteria: input.criteria, p_comment: input.comment || null });
+    if (error) throw error;
+  }
+
+  async loadMyIncidents(): Promise<FoodShareIncident[]> {
+    const { data, error } = await this.supabase.rpc('get_my_foodshare_incidents');
+    if (error) throw error;
+    return (data ?? []) as FoodShareIncident[];
+  }
+
+  async submitIncident(input: { category: string; contextType: string; contextId: string | null; description: string; reportedProfileId?: string | null; reportedOrganizationId?: string | null; evidencePath?: string | null }): Promise<void> {
+    const { error } = await this.supabase.rpc('submit_foodshare_incident', { p_category: input.category, p_context_type: input.contextType, p_context_id: input.contextId, p_description: input.description, p_reported_profile_id: input.reportedProfileId ?? null, p_reported_organization_id: input.reportedOrganizationId ?? null, p_evidence_path: input.evidencePath ?? null });
+    if (error) throw error;
+  }
+
+  async uploadIncidentEvidence(file: File): Promise<string> {
+    const { data: { user }, error: userError } = await this.supabase.auth.getUser();
+    if (userError || !user) throw userError ?? new Error('Inicia sesión para adjuntar evidencia.');
+    if (file.size > 10 * 1024 * 1024) throw new Error('El archivo debe pesar menos de 10 MB.');
+    if (!['image/jpeg','image/png','image/webp','application/pdf'].includes(file.type)) throw new Error('Adjunta una imagen o un PDF.');
+    const path = `${user.id}/${crypto.randomUUID()}-${file.name.replace(/[^\w.-]/g, '_')}`;
+    const { error } = await this.supabase.storage.from('foodshare-incident-evidence').upload(path, file, { upsert: false, contentType: file.type });
+    if (error) throw error;
+    return path;
+  }
+
+  async loadAdminIncidents(filters: { status?: string; category?: string; from?: string; to?: string } = {}): Promise<FoodShareIncident[]> {
+    const { data, error } = await this.supabase.rpc('admin_list_foodshare_incidents', { p_status: filters.status || null, p_category: filters.category || null, p_from: filters.from || null, p_to: filters.to || null });
+    if (error) throw error;
+    return (data ?? []) as FoodShareIncident[];
+  }
+
+  async getAdminIncidentEvidenceUrl(path: string): Promise<string> {
+    const { data, error } = await this.supabase.storage.from('foodshare-incident-evidence').createSignedUrl(path, 60);
+    if (error) throw error;
+    return data.signedUrl;
+  }
+
+  async updateAdminIncident(input: { id: string; status: string; publicMessage?: string; internalNote?: string; decision?: string; resolutionSummary?: string }): Promise<void> {
+    const { error } = await this.supabase.rpc('admin_update_foodshare_incident', { p_id: input.id, p_status: input.status, p_public_message: input.publicMessage || null, p_internal_note: input.internalNote || null, p_decision: input.decision || null, p_resolution_summary: input.resolutionSummary || null });
+    if (error) throw error;
+  }
+
+  async moderateReputation(id: string, hide: boolean, reason: string): Promise<void> {
+    const { error } = await this.supabase.rpc('admin_moderate_foodshare_reputation', { p_id: id, p_hide: hide, p_reason: reason });
+    if (error) throw error;
+  }
+
+  async loadReputationEvaluationWindow(): Promise<number> {
+    const { data, error } = await this.supabase.rpc('admin_get_reputation_evaluation_window');
+    if (error) throw error;
+    return Number(data ?? 14);
+  }
+
+  async saveReputationEvaluationWindow(days: number): Promise<void> {
+    const { error } = await this.supabase.rpc('admin_set_reputation_evaluation_window', { p_days: days });
+    if (error) throw error;
   }
 
 
@@ -954,16 +1039,16 @@ export class AuthService {
     })());
   }
 
-  setUserBanned(id: string, banned: boolean): Observable<void> {
+  setUserBanned(id: string, banned: boolean, reason: string, incidentId: string | null = null): Observable<void> {
     return from((async () => {
-      const { error } = await this.supabase.from('profiles').update({ status: banned ? 'inactive' : 'active' }).eq('id', id);
+      const { error } = await this.supabase.rpc('admin_moderate_foodshare_account', { p_target_type: 'profile', p_target_id: id, p_banned: banned, p_reason: reason, p_incident_id: incidentId });
       if (error) throw error;
     })());
   }
 
-  setOrganizationBanned(id: string, banned: boolean): Observable<void> {
+  setOrganizationBanned(id: string, banned: boolean, reason: string, incidentId: string | null = null): Observable<void> {
     return from((async () => {
-      const { error } = await this.supabase.from('organizations').update({ status: banned ? 'inactive' : 'active' }).eq('id', id);
+      const { error } = await this.supabase.rpc('admin_moderate_foodshare_account', { p_target_type: 'organization', p_target_id: id, p_banned: banned, p_reason: reason, p_incident_id: incidentId });
       if (error) throw error;
     })());
   }
