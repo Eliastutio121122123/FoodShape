@@ -53,10 +53,11 @@
           @if (directoryView() === 'map') {
             <section class="map-panel" aria-label="Ubicaciones de organizaciones">
               <div class="map-legend"><span><i class="donor-dot"></i>Donantes</span><span><i class="beneficiary-dot"></i>Beneficiarias</span><span><i class="approximate-dot"></i>Centro de ciudad aproximado</span></div>
+              @if (mapLocationsLoading()) { <p class="map-message" role="status">Ubicando en el mapa las organizaciones que aún no tienen coordenadas…</p> }
               @if (mapLoadError()) { <p class="map-message error" role="alert">No se pudo cargar el mapa. Puedes ver las organizaciones en la lista.</p> }
               <app-organization-map [organizations]="organizations()" (organizationSelected)="selectMapOrganization($event)" (mapError)="mapDidFail()" />
-              <p class="map-attribution-note">Mapa y ubicaciones: © colaboradores de OpenStreetMap / Nominatim. Algunas marcas señalan el centro aproximado de la ciudad.</p>
-              @if (locatedOrganizations().length === 0) { <div class="map-message" role="status">Aún no hay organizaciones con coordenadas disponibles. Consulta la lista para ver sus direcciones.</div> }
+              <p class="map-attribution-note">Mapa © OpenStreetMap. Las ubicaciones aproximadas se calculan con OpenStreetMap / Nominatim; las organizaciones de una misma ciudad se separan ligeramente para distinguir sus marcas.</p>
+              @if (mapLocationsResolved() && unlocatedOrganizations().length) { <div class="map-message" role="status">{{ unlocatedOrganizations().length }} {{ unlocatedOrganizations().length === 1 ? 'organización no pudo ubicarse' : 'organizaciones no pudieron ubicarse' }} por ciudad. Puedes consultar sus direcciones en la vista de lista.</div> }
               @if (selectedMapOrganization(); as org) { <article class="map-organization"><div><span class="tag">{{ org.organizationType === 'donor' ? 'Organización donante' : 'Organización beneficiaria' }}</span><h2>{{ org.name }}</h2>@if (org.profileType) { <p>{{ org.profileType }}</p> }<p>{{ org.address }}@if (org.address && org.city) {, }{{ org.city }}</p>@if (org.locationPrecision === 'city') { <small>Ubicación aproximada al centro de la ciudad.</small> }</div><div class="map-organization-actions"><button type="button" class="secondary" (click)="viewOrganization(org)">Ver perfil</button>@if (org.phone) { <a [href]="'tel:' + org.phone">Llamar</a> }<button type="button" class="secondary" [disabled]="chatOpening() === org.id" (click)="openChat(org.id)">{{ chatOpening() === org.id ? 'Abriendo chat…' : 'Chatear' }}</button></div></article> }
             </section>
           } @else { <div class="org-grid">@for (org of organizations(); track org.id) {

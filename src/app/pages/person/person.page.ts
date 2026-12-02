@@ -24,6 +24,8 @@ export class PersonPage {
   readonly selectedMapOrganization = signal<CommunityOrganization | null>(null);
   readonly directoryView = signal<'list' | 'map'>('list');
   readonly mapLoadError = signal(false);
+  readonly mapLocationsLoading = signal(false);
+  readonly mapLocationsResolved = signal(false);
   readonly foodOffers = signal<PersonalFoodOffer[]>([]);
   readonly notifiedDonationId = signal<string | null>(null);
   readonly failedOfferImages = signal<Set<string>>(new Set());
@@ -40,6 +42,7 @@ export class PersonPage {
   readonly preferredDates = signal<Record<string, string>>({});
   readonly searchCity = computed(() => this.cityFilter().trim());
   readonly locatedOrganizations = computed(() => this.organizations().filter((organization) => organization.latitude !== null && organization.longitude !== null));
+  readonly unlocatedOrganizations = computed(() => this.organizations().filter((organization) => organization.latitude === null || organization.longitude === null));
   readonly joinRequests = computed(() => this.requests().filter((item) => item.requestType === 'membership'));
   readonly rationRequests = computed(() => this.requests().filter((item) => item.requestType === 'ration'));
   readonly upcomingRations = computed(() => this.rationRequests().filter((item) => item.status === 'approved' && item.scheduledAt));
@@ -68,8 +71,9 @@ export class PersonPage {
     this.loading.set(true);
     this.error.set('');
     this.selectedMapOrganization.set(null);
+    this.mapLocationsResolved.set(false);
     this.auth.loadCommunityDirectory(this.cityFilter()).subscribe({
-      next: (items) => { this.organizations.set(items); this.loading.set(false); },
+      next: (items) => { this.organizations.set(items); this.loading.set(false); if (this.directoryView() === 'map') this.resolveMapLocations(); },
       error: (reason: Error) => { this.error.set(reason.message || 'No pudimos cargar las organizaciones.'); this.loading.set(false); },
     });
     this.auth.loadPersonalFoodOffers(this.cityFilter()).subscribe({
@@ -97,7 +101,22 @@ export class PersonPage {
       void this.router.navigate([], { relativeTo: this.route, queryParams: { donation: null }, queryParamsHandling: 'merge', replaceUrl: true });
     }
   }
-  setDirectoryView(view: 'list' | 'map'): void { this.directoryView.set(view); this.selectedMapOrganization.set(null); if (view === 'map') this.mapLoadError.set(false); }
+  setDirectoryView(view: 'list' | 'map'): void {
+    this.directoryView.set(view);
+    this.selectedMapOrganization.set(null);
+    if (view !== 'map') return;
+    this.mapLoadError.set(false);
+    this.resolveMapLocations();
+  }
+  private resolveMapLocations(): void {
+    if (this.mapLocationsResolved() || this.mapLocationsLoading()) return;
+    this.mapLocationsLoading.set(true);
+    this.auth.resolveCommunityOrganizationLocations(this.organizations()).subscribe({
+      next: (items) => { this.organizations.set(items); this.mapLocationsResolved.set(true); },
+      error: () => { this.mapLocationsResolved.set(true); this.mapLocationsLoading.set(false); },
+      complete: () => this.mapLocationsLoading.set(false),
+    });
+  }
   selectMapOrganization(id: string): void { this.selectedMapOrganization.set(this.organizations().find((organization) => organization.id === id) ?? null); }
   handleOrganizationImageError(id: string): void { this.failedOrganizationImages.update((failed) => new Set(failed).add(id)); }
   mapDidFail(): void { this.mapLoadError.set(true); }

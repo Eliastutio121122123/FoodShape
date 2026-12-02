@@ -57,7 +57,8 @@ export class OrganizationMapComponent implements AfterViewInit, OnChanges, OnDes
     const locations = this.organizations.filter((organization) => this.hasValidLocation(organization));
     for (const organization of locations) {
       const isDonor = organization.organizationType === 'donor';
-      const marker = this.leaflet.marker([organization.latitude!, organization.longitude!], {
+      const [latitude, longitude] = this.markerPosition(organization, locations);
+      const marker = this.leaflet.marker([latitude, longitude], {
         title: organization.name,
         alt: `Ubicación de ${organization.name}`,
         icon: this.leaflet.divIcon({
@@ -85,6 +86,20 @@ export class OrganizationMapComponent implements AfterViewInit, OnChanges, OnDes
       && Number.isFinite(organization.latitude) && Number.isFinite(organization.longitude)
       && organization.latitude >= 17 && organization.latitude <= 20
       && organization.longitude >= -72 && organization.longitude <= -68.2;
+  }
+
+  private markerPosition(organization: CommunityOrganization, locations: CommunityOrganization[]): [number, number] {
+    const latitude = organization.latitude!;
+    const longitude = organization.longitude!;
+    if (organization.locationPrecision !== 'city') return [latitude, longitude];
+    const sameApproximateLocation = locations.filter((item) => item.locationPrecision === 'city'
+      && item.latitude === latitude && item.longitude === longitude);
+    if (sameApproximateLocation.length < 2) return [latitude, longitude];
+    const index = sameApproximateLocation.findIndex((item) => item.id === organization.id);
+    const angle = (2 * Math.PI * index) / sameApproximateLocation.length;
+    const radius = 0.00065;
+    return [latitude + Math.cos(angle) * radius,
+      longitude + (Math.sin(angle) * radius) / Math.cos(latitude * Math.PI / 180)];
   }
 
   private popupContent(organization: CommunityOrganization): string {

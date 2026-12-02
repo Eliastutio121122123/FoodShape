@@ -332,6 +332,9 @@ const roles: AppRole[] = ['admin', 'donor', 'beneficiary', 'volunteer', 'person'
 @Injectable({ providedIn: 'root' })
 export class AuthService {
   private readonly mapServices = inject(MapServicesService);
+  private readonly organizationCityCoordinates = new Map<string, Promise<{ latitude: number; longitude: number } | null>>();
+  private organizationCityLookupQueue: Promise<void> = Promise.resolve();
+  private lastOrganizationCityLookupAt = 0;
   private readonly supabase: SupabaseClient = createClient(environment.supabaseUrl, environment.supabasePublishableKey);
   private readonly sessionState = signal<AuthSession | null>(null);
   private readonly notificationWelcomeByUser = new Map<string, Promise<void>>();
@@ -1078,6 +1081,67 @@ export class AuthService {
       return (await this.fetchOrganizationDirectory('get_person_organization_directory_with_photos'))
         .filter((item) => !needle || item.city.toLocaleLowerCase().includes(needle));
     })());
+  }
+
+  resolveCommunityOrganizationLocations(organizations: CommunityOrganization[]): Observable<CommunityOrganization[]> {
+    return from((async () => {
+      const resolved: CommunityOrganization[] = [];
+      for (const organization of organizations) {
+        if (organization.latitude !== null && organization.longitude !== null) {
+          resolved.push(organization);
+          continue;
+        }
+        const city = organization.city.trim();
+        if (!city) {
+          resolved.push(organization);
+          continue;
+        }
+        const key = city.toLocaleLowerCase();
+        let lookup = this.organizationCityCoordinates.get(key);
+        if (!lookup) {
+          lookup = this.queueOrganizationCityLookup(city);
+          this.organizationCityCoordinates.set(key, lookup);
+        }
+        const coordinates = await lookup;
+        resolved.push(coordinates
+          ? { ...organization, ...coordinates, locationPrecision: 'city' }
+          : organization);
+      }
+      return resolved;
+    })());
+  }
+
+  private queueOrganizationCityLookup(city: string): Promise<{ latitude: number; longitude: number } | null> {
+    const lookup = this.organizationCityLookupQueue.then(async () => {
+      const delay = Math.max(0, 1100 - (Date.now() - this.lastOrganizationCityLookupAt));
+      if (delay) await new Promise((resolve) => setTimeout(resolve, delay));
+      this.lastOrganizationCityLookupAt = Date.now();
+      return this.geocodeOrganizationCity(city);
+    });
+    this.organizationCityLookupQueue = lookup.then(() => undefined, () => undefined);
+    return lookup;
+  }
+
+  private async geocodeOrganizationCity(city: string): Promise<{ latitude: number; longitude: number } | null> {
+    try {
+      const configuration = await this.mapServices.load();
+      const url = new URL(configuration.geocodingSearchUrl);
+      url.search = new URLSearchParams({ q: `${city}, República Dominicana`, format: 'jsonv2', limit: '1', countrycodes: 'do' }).toString();
+      const controller = new AbortController();
+      const timeoutId = setTimeout(() => controller.abort(), 5000);
+      let response: Response;
+      try { response = await fetch(url, { headers: { 'Accept-Language': 'es' }, signal: controller.signal }); }
+      finally { clearTimeout(timeoutId); }
+      if (!response.ok) return null;
+      const results = await response.json() as { lat?: string; lon?: string }[];
+      const latitude = Number(results[0]?.lat);
+      const longitude = Number(results[0]?.lon);
+      return Number.isFinite(latitude) && Number.isFinite(longitude)
+        && latitude >= 17 && latitude <= 20 && longitude >= -72 && longitude <= -68.2
+        ? { latitude, longitude } : null;
+    } catch {
+      return null;
+    }
   }
 
   private async fetchOrganizationDirectory(
