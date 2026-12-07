@@ -21,7 +21,11 @@
 .settings-info-grid small{display:block;margin-bottom:4px;color:#8a9990;font-size:8px;font-weight:700;letter-spacing:.08em;text-transform:uppercase}
 .settings-info-grid strong{color:#2a4934;font-size:11px;word-break:break-all}
 .settings-subsection{max-width:760px}
-.settings-back{margin-bottom:18px;padding:0;border:0;background:none;color:#587562;font-size:10px;font-weight:700;cursor:pointer}
+.settings-back{display:block;width:max-content;max-width:100%;margin:0 0 18px;padding:0;border:0;background:none;color:#587562;font:inherit;font-size:11px;font-weight:700;line-height:1.5;text-align:left;cursor:pointer}
+.settings-subsection>.eyebrow{display:block;margin:0 0 7px}
+.settings-list article>.settings-btn-outline{min-height:36px;padding:8px 14px;border:1px solid #d3dfd0;border-radius:8px;background:#fff;color:#28754a;font:inherit;font-size:11px;font-weight:700;line-height:1.2;white-space:nowrap;cursor:pointer}
+.settings-list article>.settings-btn-outline:hover{border-color:#a9c9aa;background:#f6faf4}
+.settings-list article>.settings-btn-outline:focus-visible,.settings-back:focus-visible{outline:3px solid #f0a243;outline-offset:3px}
 .settings-sub-title{margin:8px 0 16px;color:#21432f;font-size:20px}
 .settings-danger-zone{margin-top:22px;padding:18px;border:1px solid #f5e0d8;border-radius:12px;background:#fffaf8}
 .settings-danger-zone>.eyebrow{display:block;color:#c07060;margin-bottom:12px}
